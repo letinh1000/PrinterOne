@@ -52,10 +52,12 @@ final class ShareViewController: UIViewController {
             finish()
             return
         }
+        let openSelector = sel_registerName("openURL:")
         var responder: UIResponder? = self
         while let r = responder {
-            if let app = r as? UIApplication {
-                app.open(url, options: [:]) { _ in self.finish() }
+            if r.responds(to: openSelector) {
+                _ = r.perform(openSelector, with: url)
+                finish()
                 return
             }
             responder = r.next

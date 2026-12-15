@@ -61,7 +61,7 @@ struct ContentView: View {
             syncFormWithActivePrinter()
             printerStore.checkActivePrinterOnline()
         }
-        .onChange(of: incomingURL) { _, newURL in
+        .onChange(of: incomingURL) { newURL in
             if let url = newURL {
                 handlePickedDocument(url: url)
                 incomingURL = nil
@@ -76,7 +76,7 @@ struct ContentView: View {
                 handlePickedDocument(url: url)
             }
         }
-        .onChange(of: selectedPhotoItems) { _, items in
+        .onChange(of: selectedPhotoItems) { items in
             guard !items.isEmpty else { return }
             Task {
                 var loaded: [UIImage] = []
@@ -343,7 +343,7 @@ struct ContentView: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: formProto) { _, newProto in
+                    .onChange(of: formProto) { newProto in
                         formPort = String(newProto.defaultPort)
                     }
 
