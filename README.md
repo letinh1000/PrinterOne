@@ -24,13 +24,15 @@ PrinterOne/
 │   ├── ShareExtension/         # Target chia sẻ từ ứng dụng khác
 │   ├── project.yml             # Cấu hình XcodeGen
 │   └── README.md               # Hướng dẫn chi tiết cho iOS
+├── windows/                    # Bản chạy cho Windows
+│   └── Printer.exe             # Ứng dụng PrinterOne cho Windows
 └── .github/workflows/
-    └── release.yml             # GitHub Actions tự động build & phát hành .apk và .ipa
+    └── release.yml             # GitHub Actions tự động build & phát hành .apk, .ipa và .exe
 ```
 
 ## Tự động hóa build & phát hành (GitHub Releases)
 
-Mỗi khi bạn đẩy một tag phiên bản (bắt đầu bằng `v`, ví dụ `v2.2.0`), GitHub Actions sẽ tự động biên dịch cả **Android (`PrinterOne.apk`)** lẫn **iOS (`PrinterOne-iOS.ipa`)** và đính kèm trực tiếp vào trang **Releases**:
+Mỗi khi bạn đẩy một tag phiên bản (bắt đầu bằng `v`, ví dụ `v2.2.0`), GitHub Actions sẽ tự động biên dịch **Android (`PrinterOne.apk`)**, **iOS (`PrinterOne-iOS.ipa`)** và đính kèm cùng **Windows (`Printer.exe`)** trực tiếp vào trang **Releases**:
 
 ```bash
 git tag v2.2.0

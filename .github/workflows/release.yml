@@ -1,4 +1,4 @@
-name: Build & Release PrinterOne (Android & iOS)
+name: Build & Release PrinterOne (Android, iOS & Windows)
 
 on:
   push:
@@ -142,6 +142,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download Android APK
         uses: actions/download-artifact@v4
         with:
@@ -154,6 +157,12 @@ jobs:
           name: PrinterOne-iOS-IPA
           path: release-assets
 
+      - name: Copy Windows executable
+        run: |
+          if [ -f windows/Printer.exe ]; then
+            cp windows/Printer.exe release-assets/Printer.exe
+          fi
+
       - name: Determine Release Tag
         id: tag
         run: |
@@ -163,7 +172,7 @@ jobs:
             echo "name=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish Release with APK & IPA
+      - name: Publish Release with APK, IPA & Windows EXE
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
@@ -172,3 +181,4 @@ jobs:
           files: |
             release-assets/PrinterOne.apk
             release-assets/PrinterOne-iOS.ipa
+            release-assets/Printer.exe
