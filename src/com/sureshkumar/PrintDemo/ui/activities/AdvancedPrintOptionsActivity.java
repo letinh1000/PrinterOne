@@ -86,12 +86,23 @@ public class AdvancedPrintOptionsActivity extends Activity {
         root.addView(spPageFilter);
 
         // 2. Scaling / Margin
-        root.addView(makeLabel("Tỉ lệ & Lề trang:"));
+        root.addView(makeLabel("Tỉ lệ ảnh trong khổ giấy:"));
         final Spinner spScale = new Spinner(this);
         spScale.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Vừa trang (Có lề chuẩn)", "Phóng đầy trang (Không lề)"}));
-        spScale.setSelection(Math.max(0, Math.min(1, initScale)));
+                new String[]{
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_MARGIN),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_NO_MARGIN),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL)
+                }));
+        spScale.setSelection(Math.max(0, Math.min(2, initScale)));
         root.addView(spScale);
+
+        TextView tvCropHint = new TextView(this);
+        tvCropHint.setText("Mẹo: Nếu bản xem trước từ Thư viện ảnh Android tự cắt mất đầu/cuối ảnh dài, hãy chọn Chia sẻ (Share) → PrinterOne để in trọn vẹn 100% ảnh vừa khổ giấy.");
+        tvCropHint.setTextColor(0xFF64748B);
+        tvCropHint.setTextSize(11.5f);
+        tvCropHint.setPadding(0, 4, 0, 8);
+        root.addView(tvCropHint);
 
         // 3. Dithering
         root.addView(makeLabel("Thuật toán xử lý ảnh (Dithering):"));

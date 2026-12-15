@@ -20,8 +20,10 @@ public class PrintOptions implements Serializable {
     public static final int PAGE_FILTER_ODD = 1;   // Manual duplex pass 1 (1, 3, 5...)
     public static final int PAGE_FILTER_EVEN = 2;  // Manual duplex pass 2 (2, 4, 6...)
 
-    public static final int SCALE_FIT_MARGIN = 0;
-    public static final int SCALE_FILL_PAGE = 1;
+    public static final int SCALE_FIT_MARGIN = 0;      // Fit inside paper with safe margin (no crop)
+    public static final int SCALE_FIT_NO_MARGIN = 1;   // Fit inside paper edge-to-edge (no crop)
+    public static final int SCALE_FILL_PAGE = SCALE_FIT_NO_MARGIN; // Backward-compatible alias
+    public static final int SCALE_CROP_FILL = 2;       // Center-crop to fill 100% of paper
 
     public static final String PAPER_A4 = "ISO_A4";
     public static final String PAPER_A5 = "ISO_A5";
@@ -73,5 +75,11 @@ public class PrintOptions implements Serializable {
         if (filter == PAGE_FILTER_ODD) return "Chỉ trang lẻ (In 2 mặt - Lượt 1)";
         if (filter == PAGE_FILTER_EVEN) return "Chỉ trang chẵn (In 2 mặt - Lượt 2)";
         return "Tất cả các trang (1 mặt)";
+    }
+
+    public static String getScaleModeName(int mode) {
+        if (mode == SCALE_FIT_NO_MARGIN) return "Vừa khổ giấy - Sát mép (Không cắt ảnh)";
+        if (mode == SCALE_CROP_FILL) return "Phóng đầy trang (Cắt viền tràn lề)";
+        return "Vừa khổ giấy - Có lề (Không cắt ảnh)";
     }
 }

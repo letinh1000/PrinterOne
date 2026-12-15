@@ -66,12 +66,14 @@ enum PageFilterMode: Int, Codable, CaseIterable, Identifiable {
 
 enum ScaleMode: Int, Codable, CaseIterable, Identifiable {
     case fitMargin = 0
-    case fillPage = 1
+    case fitPaper = 1
+    case cropFill = 2
     var id: Int { rawValue }
     var displayName: String {
         switch self {
-        case .fitMargin: return "Vừa trang (Có lề chuẩn)"
-        case .fillPage: return "Phóng đầy trang (Không lề)"
+        case .fitMargin: return "Vừa khổ giấy - Có lề (Không cắt ảnh)"
+        case .fitPaper: return "Vừa khổ giấy - Sát mép (Không cắt ảnh)"
+        case .cropFill: return "Phóng đầy trang (Cắt viền tràn lề)"
         }
     }
 }

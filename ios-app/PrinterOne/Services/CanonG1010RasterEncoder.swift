@@ -163,13 +163,15 @@ final class CanonG1010RasterEncoder {
                     ctx.setFillColor(UIColor.white.cgColor)
                     ctx.fill(CGRect(x: 0, y: 0, width: renderW, height: renderH))
 
-                    let margin = options.scaleMode == .fillPage ? 0 : CGFloat(renderW / 50)
+                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 50) : 0
                     let availW = CGFloat(renderW) - margin * 2
                     let availH = CGFloat(renderH) - margin * 2
+                    let cropFill = (options.scaleMode == .cropFill)
 
                     ctx.saveGState()
+                    ctx.clip(to: CGRect(x: margin, y: margin, width: availW, height: availH))
                     if shouldRotate {
-                        let scale = min(availW / srcH, availH / srcW)
+                        let scale = cropFill ? max(availW / srcH, availH / srcW) : min(availW / srcH, availH / srcW)
                         let dstW = srcH * scale
                         let dstH = srcW * scale
                         let dx = margin + (availW - dstW) / 2
@@ -179,7 +181,7 @@ final class CanonG1010RasterEncoder {
                         ctx.scaleBy(x: scale, y: scale)
                         ctx.translateBy(x: -mediaBox.minX, y: -mediaBox.minY)
                     } else {
-                        let scale = min(availW / srcW, availH / srcH)
+                        let scale = cropFill ? max(availW / srcW, availH / srcH) : min(availW / srcW, availH / srcH)
                         let dstW = srcW * scale
                         let dstH = srcH * scale
                         let dx = margin + (availW - dstW) / 2
@@ -272,23 +274,23 @@ final class CanonG1010RasterEncoder {
                     UIColor.white.setFill()
                     UIRectFill(CGRect(x: 0, y: 0, width: renderW, height: renderH))
 
-                    let margin = options.scaleMode == .fillPage ? 0 : CGFloat(renderW / 40)
+                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 40) : 0
                     let availW = CGFloat(renderW) - margin * 2
                     let availH = CGFloat(renderH) - margin * 2
+                    let cropFill = (options.scaleMode == .cropFill)
                     let startImg = p * perPage
                     let endImg = min(images.count, startImg + perPage)
 
                     for k in 0..<(endImg - startImg) {
                         var img = images[startImg + k]
                         let cell: CGRect
+                        let gap = max(CGFloat(renderW / 60), margin)
                         if perPage == 1 {
                             cell = CGRect(x: margin, y: margin, width: availW, height: availH)
                         } else if perPage == 2 {
-                            let gap = margin
                             let ch = (availH - gap) / 2
                             cell = CGRect(x: margin, y: margin + CGFloat(k) * (ch + gap), width: availW, height: ch)
                         } else {
-                            let gap = margin
                             let cw = (availW - gap) / 2
                             let ch = (availH - gap) / 2
                             let col = CGFloat(k % 2)
@@ -304,7 +306,9 @@ final class CanonG1010RasterEncoder {
                             img = rotated
                         }
 
-                        let scale = min(cell.width / img.size.width, cell.height / img.size.height)
+                        let scale = cropFill
+                            ? max(cell.width / img.size.width, cell.height / img.size.height)
+                            : min(cell.width / img.size.width, cell.height / img.size.height)
                         let dw = img.size.width * scale
                         let dh = img.size.height * scale
                         let drawRect = CGRect(
@@ -313,7 +317,10 @@ final class CanonG1010RasterEncoder {
                             width: dw,
                             height: dh
                         )
+                        ctx.saveGState()
+                        ctx.clip(to: cell)
                         img.draw(in: drawRect)
+                        ctx.restoreGState()
                     }
                     UIGraphicsPopContext()
                 }

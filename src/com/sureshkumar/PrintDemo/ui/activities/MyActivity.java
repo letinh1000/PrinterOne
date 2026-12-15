@@ -724,10 +724,14 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         }
 
         // Scaling & Dithering
-        root.addView(makeSectionLabel("Tỉ lệ & Lề:"));
+        root.addView(makeSectionLabel("Tỉ lệ ảnh trong khổ giấy:"));
         final Spinner spScale = new Spinner(this);
         spScale.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Vừa trang (Có lề chuẩn)", "Phóng đầy trang (Không lề)"}));
+                new String[]{
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_MARGIN),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_NO_MARGIN),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL)
+                }));
         root.addView(spScale);
 
         root.addView(makeSectionLabel("Thuật toán xử lý ảnh (Dithering):"));
@@ -890,6 +894,16 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         spMode.setSelection(PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode()) ? 1 : 0);
         root.addView(spMode);
 
+        root.addView(makeSectionLabel("Tỉ lệ ảnh trong khổ giấy:"));
+        final Spinner spMultiScale = new Spinner(this);
+        spMultiScale.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_MARGIN),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_NO_MARGIN),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL)
+                }));
+        root.addView(spMultiScale);
+
         root.addView(makeSectionLabel("Thuật toán xử lý ảnh:"));
         final Spinner spDither = new Spinner(this);
         spDither.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -914,6 +928,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         opts.copies = mActivePrinter.getCopies();
                         int lay = spLayout.getSelectedItemPosition();
                         opts.photosPerPage = (lay == 1) ? 2 : (lay == 2 ? 4 : 1);
+                        opts.scaleMode = spMultiScale.getSelectedItemPosition();
                         opts.ditherMode = spDither.getSelectedItemPosition();
                         PrintJobManager.getInstance().enqueueMultipleImages(MyActivity.this, uris, config, opts);
                         Toast.makeText(MyActivity.this, "Đã đưa " + uris.size() + " ảnh vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();

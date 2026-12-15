@@ -258,19 +258,31 @@ public class CanonG1010RasterEncoder {
                             shouldRotate = opts.autoRotate && (srcW > srcH);
                         }
 
-                        int margin = (opts.scaleMode == PrintOptions.SCALE_FILL_PAGE) ? 0 : (renderW / 50);
+                        int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (renderW / 50) : 0;
                         int availW = renderW - margin * 2;
                         int availH = renderH - margin * 2;
+                        boolean cropFill = (opts.scaleMode == PrintOptions.SCALE_CROP_FILL);
 
                         Matrix matrix = new Matrix();
                         if (shouldRotate) {
-                            float scale = Math.min((float) availW / srcH, (float) availH / srcW);
+                            float scale = cropFill
+                                    ? Math.max((float) availW / srcH, (float) availH / srcW)
+                                    : Math.min((float) availW / srcH, (float) availH / srcW);
                             float dstW = srcH * scale;
                             float dstH = srcW * scale;
                             float dx = margin + (availW - dstW) / 2f;
                             float dy = margin + (availH - dstH) / 2f;
                             matrix.postRotate(90f);
                             matrix.postTranslate(srcH, 0f);
+                            matrix.postScale(scale, scale);
+                            matrix.postTranslate(dx, dy);
+                            page.render(reusablePageBitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
+                        } else if (cropFill) {
+                            float scale = Math.max((float) availW / srcW, (float) availH / srcH);
+                            float dstW = srcW * scale;
+                            float dstH = srcH * scale;
+                            float dx = margin + (availW - dstW) / 2f;
+                            float dy = margin + (availH - dstH) / 2f;
                             matrix.postScale(scale, scale);
                             matrix.postTranslate(dx, dy);
                             page.render(reusablePageBitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
@@ -408,7 +420,7 @@ public class CanonG1010RasterEncoder {
 
                     Canvas canvas = new Canvas(pageBitmap);
                     canvas.drawColor(Color.WHITE);
-                    int margin = renderW / 40;
+                    int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (renderW / 40) : 0;
                     int availW = renderW - margin * 2;
                     int availH = renderH - margin * 2;
 
@@ -419,15 +431,14 @@ public class CanonG1010RasterEncoder {
                     for (int k = 0; k < countOnPage; k++) {
                         File imgFile = imageFiles.get(startImg + k);
                         Rect cellRect;
+                        int gap = Math.max(renderW / 60, margin);
                         if (perPage == 1) {
                             cellRect = new Rect(margin, margin, margin + availW, margin + availH);
                         } else if (perPage == 2) {
-                            int gap = margin;
                             int cellH = (availH - gap) / 2;
                             int top = margin + k * (cellH + gap);
                             cellRect = new Rect(margin, top, margin + availW, top + cellH);
                         } else {
-                            int gap = margin;
                             int cellW = (availW - gap) / 2;
                             int cellH = (availH - gap) / 2;
                             int col = k % 2;
@@ -440,7 +451,17 @@ public class CanonG1010RasterEncoder {
                         Bitmap src = decodeSampledBitmap(imgFile, cellRect.width(), cellRect.height());
                         if (src != null) {
                             try {
-                                drawBitmapFitInRect(canvas, src, cellRect, opts.autoRotate && perPage == 1);
+                                boolean shouldRotate = false;
+                                if (perPage == 1) {
+                                    if (opts.orientation == PrintOptions.ORIENTATION_LANDSCAPE) {
+                                        shouldRotate = true;
+                                    } else if (opts.orientation == PrintOptions.ORIENTATION_PORTRAIT) {
+                                        shouldRotate = false;
+                                    } else {
+                                        shouldRotate = opts.autoRotate && (src.getWidth() > src.getHeight());
+                                    }
+                                }
+                                drawBitmapInRect(canvas, src, cellRect, shouldRotate, opts.scaleMode);
                             } finally {
                                 src.recycle();
                             }
@@ -581,7 +602,8 @@ public class CanonG1010RasterEncoder {
         Canvas canvas = new Canvas(page);
         canvas.drawColor(Color.WHITE);
 
-        int margin = (opts != null && opts.scaleMode == PrintOptions.SCALE_FILL_PAGE) ? 0 : (targetW / 40);
+        int scaleMode = (opts != null) ? opts.scaleMode : PrintOptions.SCALE_FIT_MARGIN;
+        int margin = (scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (targetW / 40) : 0;
         Rect rect = new Rect(margin, margin, targetW - margin, targetH - margin);
         boolean rotate;
         if (opts != null && opts.orientation == PrintOptions.ORIENTATION_LANDSCAPE) {
@@ -591,18 +613,22 @@ public class CanonG1010RasterEncoder {
         } else {
             rotate = (opts == null || opts.autoRotate) && (src.getWidth() > src.getHeight());
         }
-        drawBitmapFitInRect(canvas, src, rect, rotate);
+        drawBitmapInRect(canvas, src, rect, rotate, scaleMode);
         return page;
     }
 
-    private static void drawBitmapFitInRect(Canvas canvas, Bitmap src, Rect targetRect, boolean autoRotate) {
+    private static void drawBitmapInRect(Canvas canvas, Bitmap src, Rect targetRect, boolean rotate, int scaleMode) {
         int srcW = src.getWidth();
         int srcH = src.getHeight();
-        boolean rotate = autoRotate && (srcW > srcH) && (targetRect.height() > targetRect.width());
+        boolean cropFill = (scaleMode == PrintOptions.SCALE_CROP_FILL);
 
         Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        canvas.save();
+        canvas.clipRect(targetRect);
         if (rotate) {
-            float scale = Math.min((float) targetRect.width() / srcH, (float) targetRect.height() / srcW);
+            float scale = cropFill
+                    ? Math.max((float) targetRect.width() / srcH, (float) targetRect.height() / srcW)
+                    : Math.min((float) targetRect.width() / srcH, (float) targetRect.height() / srcW);
             float dstW = srcH * scale;
             float dstH = srcW * scale;
             float left = targetRect.left + (targetRect.width() - dstW) / 2f;
@@ -614,13 +640,16 @@ public class CanonG1010RasterEncoder {
             m.postTranslate(left, top);
             canvas.drawBitmap(src, m, paint);
         } else {
-            float scale = Math.min((float) targetRect.width() / srcW, (float) targetRect.height() / srcH);
+            float scale = cropFill
+                    ? Math.max((float) targetRect.width() / srcW, (float) targetRect.height() / srcH)
+                    : Math.min((float) targetRect.width() / srcW, (float) targetRect.height() / srcH);
             int dstW = Math.round(srcW * scale);
             int dstH = Math.round(srcH * scale);
             int left = targetRect.left + (targetRect.width() - dstW) / 2;
             int top = targetRect.top + (targetRect.height() - dstH) / 2;
             canvas.drawBitmap(src, null, new Rect(left, top, left + dstW, top + dstH), paint);
         }
+        canvas.restore();
     }
 
     private static void writeJobHeader(OutputStream out, String jobName) throws IOException {
