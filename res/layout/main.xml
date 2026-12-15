@@ -1,0 +1,945 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        android:orientation="vertical"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#F6F8FA">
+
+    <!-- Top Canon-style Pastel Gradient Printer Status Banner -->
+    <LinearLayout
+            android:id="@+id/headerBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_header_banner"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingLeft="20dp"
+            android:paddingRight="20dp"
+            android:paddingTop="22dp"
+            android:paddingBottom="18dp"
+            android:clickable="true"
+            android:focusable="true">
+
+        <ImageView
+                android:layout_width="96dp"
+                android:layout_height="72dp"
+                android:src="@drawable/ic_hero_printer"
+                android:contentDescription="Printer"/>
+
+        <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingLeft="16dp">
+
+            <TextView
+                    android:id="@+id/tvHeaderPrinterName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Canon G1010 series"
+                    android:textColor="#1E293B"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:ellipsize="end"/>
+
+            <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingTop="5dp">
+
+                <View
+                        android:id="@+id/viewStatusDot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:background="@drawable/dot_online"/>
+
+                <TextView
+                        android:id="@+id/tvHeaderStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingLeft="7dp"
+                        android:text="Checking..."
+                        android:textColor="#334155"
+                        android:textSize="13sp"/>
+            </LinearLayout>
+
+            <TextView
+                    android:id="@+id/tvHeaderSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="3dp"
+                    android:text="192.168.11.10:515 • LPRServer"
+                    android:textColor="#64748B"
+                    android:textSize="12sp"
+                    android:singleLine="true"
+                    android:ellipsize="end"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#E2E8F0"/>
+
+    <!-- Main Tab Content Container -->
+    <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+        <!-- TAB 1: HOME (Canon-style 2-column grid of feature cards) -->
+        <ScrollView
+                android:id="@+id/tabHome"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                <!-- Row 1: Document Print | Photo Print -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingBottom="12dp">
+
+                    <LinearLayout
+                            android:id="@+id/cardDocumentPrint"
+                            android:layout_width="0dp"
+                            android:layout_height="136dp"
+                            android:layout_weight="1"
+                            android:layout_marginRight="6dp"
+                            android:background="@drawable/bg_card_tile"
+                            android:elevation="2dp"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                        <ImageView
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:src="@drawable/ic_card_document"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="10dp"
+                                android:text="Document Print"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:gravity="center"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="2dp"
+                                android:text="In file PDF / PRN"
+                                android:textColor="#64748B"
+                                android:textSize="11sp"/>
+                    </LinearLayout>
+
+                    <LinearLayout
+                            android:id="@+id/cardPhotoPrint"
+                            android:layout_width="0dp"
+                            android:layout_height="136dp"
+                            android:layout_weight="1"
+                            android:layout_marginLeft="6dp"
+                            android:background="@drawable/bg_card_tile"
+                            android:elevation="2dp"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                        <ImageView
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:src="@drawable/ic_card_photo"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="10dp"
+                                android:text="Photo Print"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:gravity="center"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="2dp"
+                                android:text="In ảnh JPG / PNG"
+                                android:textColor="#64748B"
+                                android:textSize="11sp"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Row 2: Quick Note | Test Page -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingBottom="12dp">
+
+                    <LinearLayout
+                            android:id="@+id/cardQuickNote"
+                            android:layout_width="0dp"
+                            android:layout_height="136dp"
+                            android:layout_weight="1"
+                            android:layout_marginRight="6dp"
+                            android:background="@drawable/bg_card_tile"
+                            android:elevation="2dp"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                        <ImageView
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:src="@drawable/ic_card_note"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="10dp"
+                                android:text="Quick Text Print"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:gravity="center"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="2dp"
+                                android:text="In ghi chú nhanh"
+                                android:textColor="#64748B"
+                                android:textSize="11sp"/>
+                    </LinearLayout>
+
+                    <LinearLayout
+                            android:id="@+id/cardTestPage"
+                            android:layout_width="0dp"
+                            android:layout_height="136dp"
+                            android:layout_weight="1"
+                            android:layout_marginLeft="6dp"
+                            android:background="@drawable/bg_card_tile"
+                            android:elevation="2dp"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                        <ImageView
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:src="@drawable/ic_card_testpage"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="10dp"
+                                android:text="Test Page"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:gravity="center"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="2dp"
+                                android:text="In trang kiểm tra"
+                                android:textColor="#64748B"
+                                android:textSize="11sp"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Row 3: Find LAN Printers | Print Settings -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingBottom="12dp">
+
+                    <LinearLayout
+                            android:id="@+id/cardFindLan"
+                            android:layout_width="0dp"
+                            android:layout_height="136dp"
+                            android:layout_weight="1"
+                            android:layout_marginRight="6dp"
+                            android:background="@drawable/bg_card_tile"
+                            android:elevation="2dp"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                        <ImageView
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:src="@drawable/ic_card_lan_scan"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="10dp"
+                                android:text="LAN Discovery"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:gravity="center"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="2dp"
+                                android:text="Quét máy in mạng LAN"
+                                android:textColor="#64748B"
+                                android:textSize="11sp"/>
+                    </LinearLayout>
+
+                    <LinearLayout
+                            android:id="@+id/cardPrintSettings"
+                            android:layout_width="0dp"
+                            android:layout_height="136dp"
+                            android:layout_weight="1"
+                            android:layout_marginLeft="6dp"
+                            android:background="@drawable/bg_card_tile"
+                            android:elevation="2dp"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                        <ImageView
+                                android:layout_width="50dp"
+                                android:layout_height="50dp"
+                                android:src="@drawable/ic_card_settings"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="10dp"
+                                android:text="Print Settings"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:gravity="center"/>
+
+                        <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="2dp"
+                                android:text="Màu, số bản, giao thức"
+                                android:textColor="#64748B"
+                                android:textSize="11sp"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Live Background Print Spooler Status Card (Non-blocking) -->
+                <LinearLayout
+                        android:id="@+id/cardJobStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                    <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                        <TextView
+                                android:id="@+id/tvStatus"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Sẵn sàng in tới Canon G1010 (Hỗ trợ bộ đệm nền)"
+                                android:textColor="#334155"
+                                android:textSize="13sp"/>
+
+                        <TextView
+                                android:id="@+id/btnCancelActiveJob"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingLeft="10dp"
+                                android:paddingRight="6dp"
+                                android:paddingTop="4dp"
+                                android:paddingBottom="4dp"
+                                android:text="Hủy"
+                                android:textColor="#DC2626"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:visibility="gone"/>
+
+                        <TextView
+                                android:id="@+id/btnViewQueue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingLeft="10dp"
+                                android:paddingTop="4dp"
+                                android:paddingBottom="4dp"
+                                android:text="Hàng đợi (0)"
+                                android:textColor="#1A73E8"
+                                android:textSize="12sp"
+                                android:textStyle="bold"/>
+                    </LinearLayout>
+
+                    <ProgressBar
+                            android:id="@+id/pbPrintProgress"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp"
+                            android:layout_marginTop="8dp"
+                            android:max="100"
+                            android:progress="0"
+                            android:visibility="gone"/>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- TAB 2: ADD / SWITCH PRINTERS (Auto LAN Scanner + Manual IP + Saved List) -->
+        <ScrollView
+                android:id="@+id/tabPrinters"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone"
+                android:fillViewport="true">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                <!-- Auto LAN Scanner Card -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginBottom="12dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Tìm kiếm máy in tự động (LAN Auto-Discovery)"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"/>
+
+                    <TextView
+                            android:id="@+id/tvScanSubtitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="4dp"
+                            android:text="Quét tự động toàn bộ dải IP trong mạng Wi-Fi (LPR 515 / RAW 9100 / IPP 631)"
+                            android:textColor="#64748B"
+                            android:textSize="12sp"/>
+
+                    <Button
+                            android:id="@+id/btnScanLan"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_btn_primary"
+                            android:text="Quét máy in trong mạng LAN"
+                            android:textColor="#FFFFFF"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <ProgressBar
+                            android:id="@+id/pbLanScan"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="6dp"
+                            android:layout_marginTop="8dp"
+                            android:max="254"
+                            android:visibility="gone"/>
+
+                    <LinearLayout
+                            android:id="@+id/containerDiscoveredPrinters"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingTop="8dp"/>
+                </LinearLayout>
+
+                <!-- Manual IP Printer Setup Card -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginBottom="12dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Thêm / Cấu hình máy in IP thủ công"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:paddingBottom="8dp"/>
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Tên máy in:"
+                            android:textColor="#475569"
+                            android:textSize="12sp"/>
+
+                    <EditText
+                            android:id="@+id/etPrinterName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Canon G1010 series"
+                            android:singleLine="true"/>
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Địa chỉ IP Router / Máy in:"
+                            android:textColor="#475569"
+                            android:textSize="12sp"
+                            android:paddingTop="4dp"/>
+
+                    <EditText
+                            android:id="@+id/etRouterIp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="192.168.11.10"
+                            android:inputType="textUri"
+                            android:singleLine="true"/>
+
+                    <RadioGroup
+                            android:id="@+id/rgProtocol"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingTop="4dp">
+
+                        <RadioButton
+                                android:id="@+id/rbLpr"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:checked="true"
+                                android:text="LPR (515)"/>
+
+                        <RadioButton
+                                android:id="@+id/rbRaw"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="RAW (9100)"/>
+                    </RadioGroup>
+
+                    <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingTop="4dp">
+
+                        <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingRight="6dp">
+
+                            <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Port:"
+                                    android:textColor="#475569"
+                                    android:textSize="12sp"/>
+
+                            <EditText
+                                    android:id="@+id/etPort"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="number"
+                                    android:singleLine="true"
+                                    android:text="515"/>
+                        </LinearLayout>
+
+                        <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="2"
+                                android:orientation="vertical"
+                                android:paddingLeft="6dp">
+
+                            <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="LPR Queue Name:"
+                                    android:textColor="#475569"
+                                    android:textSize="12sp"/>
+
+                            <EditText
+                                    android:id="@+id/etQueueName"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:singleLine="true"
+                                    android:text="LPRServer"/>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingTop="10dp">
+
+                        <Button
+                                android:id="@+id/btnTestConnection"
+                                android:layout_width="0dp"
+                                android:layout_height="42dp"
+                                android:layout_weight="1"
+                                android:layout_marginRight="6dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="Kiểm tra"
+                                android:textColor="#1A73E8"
+                                android:textAllCaps="false"
+                                android:textStyle="bold"/>
+
+                        <Button
+                                android:id="@+id/btnSavePrinter"
+                                android:layout_width="0dp"
+                                android:layout_height="42dp"
+                                android:layout_weight="1.3"
+                                android:layout_marginLeft="6dp"
+                                android:background="@drawable/bg_btn_primary"
+                                android:text="Lưu &amp; Chọn máy in"
+                                android:textColor="#FFFFFF"
+                                android:textAllCaps="false"
+                                android:textStyle="bold"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Saved Printers Card -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Danh sách máy in đã lưu"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:paddingBottom="6dp"/>
+
+                    <LinearLayout
+                            android:id="@+id/containerSavedPrinters"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"/>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- TAB 3: SETTINGS (Print Mode, Copies, URL Print, About PrinterOne) -->
+        <ScrollView
+                android:id="@+id/tabSettings"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone"
+                android:fillViewport="true">
+
+            <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginBottom="12dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Chế độ in &amp; Chất lượng (Canon G1010)"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:paddingBottom="6dp"/>
+
+                    <RadioGroup
+                            android:id="@+id/rgPrintMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                        <RadioButton
+                                android:id="@+id/rbModeBw"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="Canon G1010 - Đen trắng (Tốc độ cao)"/>
+
+                        <RadioButton
+                                android:id="@+id/rbModeColor"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Canon G1010 - In màu (CMYK)"/>
+
+                        <RadioButton
+                                android:id="@+id/rbModeRaw"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Raw Pass-through (File .prn / dữ liệu thô)"/>
+                    </RadioGroup>
+
+                    <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingTop="12dp">
+
+                        <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Số bản in (Copies):"
+                                android:textColor="#1E293B"
+                                android:textSize="14sp"
+                                android:textStyle="bold"/>
+
+                        <Button
+                                android:id="@+id/btnCopiesMinus"
+                                android:layout_width="40dp"
+                                android:layout_height="38dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="-"
+                                android:textColor="#1A73E8"
+                                android:textStyle="bold"/>
+
+                        <TextView
+                                android:id="@+id/tvCopiesCount"
+                                android:layout_width="44dp"
+                                android:layout_height="wrap_content"
+                                android:gravity="center"
+                                android:text="1"
+                                android:textColor="#1E293B"
+                                android:textSize="16sp"
+                                android:textStyle="bold"/>
+
+                        <Button
+                                android:id="@+id/btnCopiesPlus"
+                                android:layout_width="40dp"
+                                android:layout_height="38dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="+"
+                                android:textColor="#1A73E8"
+                                android:textStyle="bold"/>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginBottom="12dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Tiện ích mở rộng"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"
+                            android:paddingBottom="8dp"/>
+
+                    <Button
+                            android:id="@+id/btnDownloadAndPrint"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Tải file PDF từ URL &amp; In ngay"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <Button
+                            android:id="@+id/btnSystemPrintSettings"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_btn_primary"
+                            android:text="Bật dịch vụ in hệ thống Android (Print Service)"
+                            android:textColor="#FFFFFF"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+                </LinearLayout>
+
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="PrinterOne v2.2"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"/>
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="4dp"
+                            android:text="Hỗ trợ in nền qua bộ đệm hàng đợi (Background Spooler), in trực tiếp từ nút Chia sẻ (Share) và dịch vụ in hệ thống Android, in PDF dung lượng lớn, Bonjour/mDNS &amp; quét LAN (LPR 515 / RAW 9100)."
+                            android:textColor="#64748B"
+                            android:textSize="12sp"/>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <!-- Bottom Navigation Bar (Canon PRINT style) -->
+    <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#E2E8F0"/>
+
+    <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:background="#FFFFFF"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:elevation="6dp">
+
+        <LinearLayout
+                android:id="@+id/navHome"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:clickable="true"
+                android:focusable="true">
+
+            <ImageView
+                    android:id="@+id/ivNavHome"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_nav_home"/>
+
+            <TextView
+                    android:id="@+id/tvNavHome"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="Home"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#1A73E8"/>
+        </LinearLayout>
+
+        <LinearLayout
+                android:id="@+id/navPrinters"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:clickable="true"
+                android:focusable="true">
+
+            <ImageView
+                    android:id="@+id/ivNavPrinters"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_nav_printers"/>
+
+            <TextView
+                    android:id="@+id/tvNavPrinters"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="Add/Switch"
+                    android:textSize="11sp"
+                    android:textColor="#64748B"/>
+        </LinearLayout>
+
+        <LinearLayout
+                android:id="@+id/navSettings"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:clickable="true"
+                android:focusable="true">
+
+            <ImageView
+                    android:id="@+id/ivNavSettings"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_nav_settings"/>
+
+            <TextView
+                    android:id="@+id/tvNavSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="Settings"
+                    android:textSize="11sp"
+                    android:textColor="#64748B"/>
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

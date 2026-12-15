@@ -1,0 +1,54 @@
+# Android / Java / Ant / Gradle build outputs
+bin/
+gen/
+out/
+build/
+.gradle/
+local.properties
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+*.idsig
+*.keystore
+*.jks
+proguard/
+
+# iOS / Xcode / XcodeGen build outputs
+ios-app/*.xcodeproj/
+ios-app/*.xcworkspace/
+ios-app/build/
+ios-app/Payload/
+ios-app/*.ipa
+DerivedData/
+*.xcuserstate
+*.xcuserdata/
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+.swiftpm/
+
+# IDE & Editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.code-workspace
+.classpath
+.project
+.settings/
+
+# OS & Temporary files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*~

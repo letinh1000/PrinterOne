@@ -1,0 +1,1452 @@
+package com.sureshkumar.PrintDemo.ui.activities;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.PorterDuff;
+import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+import com.sureshkumar.PrintDemo.Constants;
+import com.sureshkumar.PrintDemo.ObservableSingleton;
+import com.sureshkumar.PrintDemo.R;
+import com.sureshkumar.PrintDemo.Util;
+import com.sureshkumar.PrintDemo.observers.Observable;
+import com.sureshkumar.PrintDemo.observers.Observer;
+import com.sureshkumar.PrintDemo.services.CanonG1010RasterEncoder;
+import com.sureshkumar.PrintDemo.services.FileDownloader;
+import com.sureshkumar.PrintDemo.services.LanPrinterScanner;
+import com.sureshkumar.PrintDemo.services.PrintCompleteService;
+import com.sureshkumar.PrintDemo.services.PrintJob;
+import com.sureshkumar.PrintDemo.services.PrintJobManager;
+import com.sureshkumar.PrintDemo.services.PrintOptions;
+import com.sureshkumar.PrintDemo.services.PrintUtility;
+import com.sureshkumar.PrintDemo.services.PrinterConfig;
+import com.sureshkumar.PrintDemo.services.PrinterProfile;
+import com.sureshkumar.PrintDemo.services.WifiScanner;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * PrinterOne main activity (v2.1):
+ * - Non-blocking background print spooler & queue (PrintJobManager + PrintSpoolerService)
+ * - Direct Share-to-Print support (PDF, single/multi images, plain text, PRN)
+ * - Android System PrintService integration (PrinterOnePrintService)
+ * - Large PDF ARGB_8888 rasterization with page range, reverse order, dithering & brightness
+ * - Concurrent LAN IP + Bonjour/mDNS discovery
+ */
+public class MyActivity extends Activity implements Observer, PrintCompleteService, PrintJobManager.QueueListener {
+
+    private static final int REQUEST_CODE_PICK_DOCUMENT = 2001;
+    private static final int REQUEST_CODE_PICK_PHOTO = 2002;
+    private static final int REQUEST_CODE_POST_NOTIFICATIONS = 2003;
+
+    private static final int COLOR_ACTIVE = 0xFF1A73E8;
+    private static final int COLOR_INACTIVE = 0xFF64748B;
+
+    // Header
+    private View mHeaderBanner, mViewStatusDot;
+    private TextView mTvHeaderPrinterName, mTvHeaderStatus, mTvHeaderSubtitle;
+
+    // Tabs
+    private View mTabHome, mTabPrinters, mTabSettings;
+    private View mNavHome, mNavPrinters, mNavSettings;
+    private ImageView mIvNavHome, mIvNavPrinters, mIvNavSettings;
+    private TextView mTvNavHome, mTvNavPrinters, mTvNavSettings;
+
+    // Home
+    private View mCardDocumentPrint, mCardPhotoPrint, mCardQuickNote, mCardTestPage, mCardFindLan, mCardPrintSettings;
+    private View mCardJobStatus;
+    private TextView mTvStatus, mBtnCancelActiveJob, mBtnViewQueue;
+    private ProgressBar mPbPrintProgress;
+
+    // Printers tab
+    private TextView mTvScanSubtitle;
+    private Button mBtnScanLan, mBtnTestConnection, mBtnSavePrinter;
+    private ProgressBar mPbLanScan;
+    private LinearLayout mContainerDiscoveredPrinters, mContainerSavedPrinters;
+    private EditText mEtPrinterName, mEtRouterIp, mEtPort, mEtQueueName;
+    private RadioGroup mRgProtocol;
+    private RadioButton mRbLpr, mRbRaw;
+
+    // Settings tab
+    private RadioGroup mRgPrintMode;
+    private RadioButton mRbModeBw, mRbModeColor, mRbModeRaw;
+    private Button mBtnCopiesMinus, mBtnCopiesPlus, mBtnDownloadAndPrint, mBtnSystemPrintSettings;
+    private TextView mTvCopiesCount;
+
+    // State & Services
+    private PrintUtility mPrintUtility;
+    private LanPrinterScanner mLanScanner;
+    private Observable mObservable;
+    private PrinterProfile mActivePrinter;
+    private boolean mIsScanning = false;
+    private String mActiveJobId = null;
+    private AlertDialog mQueueDialog = null;
+    private LinearLayout mQueueDialogList = null;
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.main);
+
+        mObservable = ObservableSingleton.getInstance();
+        WifiManager wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        mPrintUtility = new PrintUtility(this, wifiManager, new WifiScanner());
+        mLanScanner = new LanPrinterScanner();
+
+        bindViews();
+        loadActivePrinterToUi();
+        setupListeners();
+        selectTab(0);
+        checkActivePrinterOnline();
+        requestNotificationPermissionIfNeeded();
+
+        PrintJobManager.getInstance().addListener(this);
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                try {
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQUEST_CODE_POST_NOTIFICATIONS);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private void bindViews() {
+        mHeaderBanner = findViewById(R.id.headerBanner);
+        mViewStatusDot = findViewById(R.id.viewStatusDot);
+        mTvHeaderPrinterName = (TextView) findViewById(R.id.tvHeaderPrinterName);
+        mTvHeaderStatus = (TextView) findViewById(R.id.tvHeaderStatus);
+        mTvHeaderSubtitle = (TextView) findViewById(R.id.tvHeaderSubtitle);
+
+        mTabHome = findViewById(R.id.tabHome);
+        mTabPrinters = findViewById(R.id.tabPrinters);
+        mTabSettings = findViewById(R.id.tabSettings);
+
+        mNavHome = findViewById(R.id.navHome);
+        mNavPrinters = findViewById(R.id.navPrinters);
+        mNavSettings = findViewById(R.id.navSettings);
+        mIvNavHome = (ImageView) findViewById(R.id.ivNavHome);
+        mIvNavPrinters = (ImageView) findViewById(R.id.ivNavPrinters);
+        mIvNavSettings = (ImageView) findViewById(R.id.ivNavSettings);
+        mTvNavHome = (TextView) findViewById(R.id.tvNavHome);
+        mTvNavPrinters = (TextView) findViewById(R.id.tvNavPrinters);
+        mTvNavSettings = (TextView) findViewById(R.id.tvNavSettings);
+
+        mCardDocumentPrint = findViewById(R.id.cardDocumentPrint);
+        mCardPhotoPrint = findViewById(R.id.cardPhotoPrint);
+        mCardQuickNote = findViewById(R.id.cardQuickNote);
+        mCardTestPage = findViewById(R.id.cardTestPage);
+        mCardFindLan = findViewById(R.id.cardFindLan);
+        mCardPrintSettings = findViewById(R.id.cardPrintSettings);
+
+        mCardJobStatus = findViewById(R.id.cardJobStatus);
+        mTvStatus = (TextView) findViewById(R.id.tvStatus);
+        mBtnCancelActiveJob = (TextView) findViewById(R.id.btnCancelActiveJob);
+        mBtnViewQueue = (TextView) findViewById(R.id.btnViewQueue);
+        mPbPrintProgress = (ProgressBar) findViewById(R.id.pbPrintProgress);
+
+        mTvScanSubtitle = (TextView) findViewById(R.id.tvScanSubtitle);
+        mBtnScanLan = (Button) findViewById(R.id.btnScanLan);
+        mPbLanScan = (ProgressBar) findViewById(R.id.pbLanScan);
+        mContainerDiscoveredPrinters = (LinearLayout) findViewById(R.id.containerDiscoveredPrinters);
+        mContainerSavedPrinters = (LinearLayout) findViewById(R.id.containerSavedPrinters);
+
+        mEtPrinterName = (EditText) findViewById(R.id.etPrinterName);
+        mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
+        mEtPort = (EditText) findViewById(R.id.etPort);
+        mEtQueueName = (EditText) findViewById(R.id.etQueueName);
+        mRgProtocol = (RadioGroup) findViewById(R.id.rgProtocol);
+        mRbLpr = (RadioButton) findViewById(R.id.rbLpr);
+        mRbRaw = (RadioButton) findViewById(R.id.rbRaw);
+        mBtnTestConnection = (Button) findViewById(R.id.btnTestConnection);
+        mBtnSavePrinter = (Button) findViewById(R.id.btnSavePrinter);
+
+        mRgPrintMode = (RadioGroup) findViewById(R.id.rgPrintMode);
+        mRbModeBw = (RadioButton) findViewById(R.id.rbModeBw);
+        mRbModeColor = (RadioButton) findViewById(R.id.rbModeColor);
+        mRbModeRaw = (RadioButton) findViewById(R.id.rbModeRaw);
+        mBtnCopiesMinus = (Button) findViewById(R.id.btnCopiesMinus);
+        mBtnCopiesPlus = (Button) findViewById(R.id.btnCopiesPlus);
+        mTvCopiesCount = (TextView) findViewById(R.id.tvCopiesCount);
+        mBtnDownloadAndPrint = (Button) findViewById(R.id.btnDownloadAndPrint);
+        mBtnSystemPrintSettings = (Button) findViewById(R.id.btnSystemPrintSettings);
+    }
+
+    private void loadActivePrinterToUi() {
+        mActivePrinter = PrinterProfile.getActive(this);
+
+        mTvHeaderPrinterName.setText(mActivePrinter.getName());
+        mTvHeaderSubtitle.setText(mActivePrinter.getSubtitle());
+
+        mEtPrinterName.setText(mActivePrinter.getName());
+        mEtRouterIp.setText(mActivePrinter.getIp());
+        mEtPort.setText(String.valueOf(mActivePrinter.getPort()));
+        mEtQueueName.setText(mActivePrinter.getQueueName());
+        if (mActivePrinter.isLpr()) {
+            mRbLpr.setChecked(true);
+            mEtQueueName.setEnabled(true);
+        } else {
+            mRbRaw.setChecked(true);
+            mEtQueueName.setEnabled(false);
+        }
+
+        String mode = mActivePrinter.getPrintMode();
+        if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mode)) {
+            mRbModeColor.setChecked(true);
+        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+            mRbModeRaw.setChecked(true);
+        } else {
+            mRbModeBw.setChecked(true);
+        }
+        mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
+
+        renderSavedPrintersList();
+    }
+
+    private void selectTab(int index) {
+        mTabHome.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        mTabPrinters.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        mTabSettings.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+
+        updateNavItem(mIvNavHome, mTvNavHome, index == 0);
+        updateNavItem(mIvNavPrinters, mTvNavPrinters, index == 1);
+        updateNavItem(mIvNavSettings, mTvNavSettings, index == 2);
+    }
+
+    private void updateNavItem(ImageView icon, TextView label, boolean active) {
+        int color = active ? COLOR_ACTIVE : COLOR_INACTIVE;
+        icon.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+        label.setTextColor(color);
+    }
+
+    private void checkActivePrinterOnline() {
+        mTvHeaderStatus.setText("Đang kiểm tra...");
+        final PrinterConfig primary = mActivePrinter.toPrinterConfig();
+        mPrintUtility.testRouterConnection(primary, new PrintUtility.PrintCallback() {
+            @Override
+            public void onStatusUpdate(int progressPercent, String message) {
+            }
+
+            @Override
+            public void onSuccess(String message) {
+                mActivePrinter.setOnline(true);
+                mViewStatusDot.setBackgroundResource(R.drawable.dot_online);
+                mTvHeaderStatus.setText("Online");
+            }
+
+            @Override
+            public void onError(String errorMessage) {
+                // Probe alternate port (LPR 515 <-> RAW 9100) so user knows immediately if router uses the other protocol
+                final boolean tryRaw = primary.isLpr();
+                final int altPort = tryRaw ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
+                final String altProto = tryRaw ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
+                PrinterConfig altCfg = new PrinterConfig(primary.getRouterIp(), altProto, altPort, primary.getLprQueue(), primary.getPrintMode());
+                mPrintUtility.testRouterConnection(altCfg, new PrintUtility.PrintCallback() {
+                    @Override
+                    public void onStatusUpdate(int progressPercent, String message) {}
+
+                    @Override
+                    public void onSuccess(String message) {
+                        mActivePrinter.setOnline(true);
+                        mViewStatusDot.setBackgroundResource(R.drawable.dot_online);
+                        mTvHeaderStatus.setText("Online qua " + altProto + ":" + altPort + " (Cổng " + primary.getPort() + " đóng)");
+                    }
+
+                    @Override
+                    public void onError(String err2) {
+                        mActivePrinter.setOnline(false);
+                        mViewStatusDot.setBackgroundResource(R.drawable.dot_offline);
+                        mTvHeaderStatus.setText("Offline (Chạm để thử lại)");
+                    }
+                });
+            }
+        });
+    }
+
+    private void setupListeners() {
+        mHeaderBanner.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkActivePrinterOnline();
+            }
+        });
+
+        // Bottom Navigation
+        mNavHome.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { selectTab(0); }
+        });
+        mNavPrinters.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { selectTab(1); }
+        });
+        mNavSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { selectTab(2); }
+        });
+
+        // Home Cards
+        mCardDocumentPrint.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openFilePicker(REQUEST_CODE_PICK_DOCUMENT, new String[]{"application/pdf", "application/octet-stream"}, false);
+            }
+        });
+        mCardPhotoPrint.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openFilePicker(REQUEST_CODE_PICK_PHOTO, new String[]{"image/*"}, true);
+            }
+        });
+        mCardQuickNote.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showQuickNoteDialog(null, null); }
+        });
+        mCardTestPage.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                PrintJobManager.getInstance().enqueueTestPage(MyActivity.this, mActivePrinter.toPrinterConfig());
+                Toast.makeText(MyActivity.this, "Đã đẩy trang kiểm tra vào hàng đợi in nền", Toast.LENGTH_SHORT).show();
+            }
+        });
+        mCardFindLan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                selectTab(1);
+                startLanDiscovery();
+            }
+        });
+        mCardPrintSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { selectTab(2); }
+        });
+
+        // Live Job Status / Queue Card
+        mCardJobStatus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showPrintQueueDialog(); }
+        });
+        mBtnViewQueue.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showPrintQueueDialog(); }
+        });
+        mBtnCancelActiveJob.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (mActiveJobId != null) {
+                    PrintJobManager.getInstance().cancelJob(mActiveJobId);
+                    Toast.makeText(MyActivity.this, "Đang hủy lệnh in...", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        // Printers Tab
+        mBtnScanLan.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (mIsScanning) {
+                    mLanScanner.stopScan();
+                    mIsScanning = false;
+                    mBtnScanLan.setText("Quét máy in trong mạng LAN");
+                    mPbLanScan.setVisibility(View.GONE);
+                } else {
+                    startLanDiscovery();
+                }
+            }
+        });
+
+        mRgProtocol.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                if (checkedId == R.id.rbRaw) {
+                    mEtPort.setText(String.valueOf(PrinterConfig.DEFAULT_RAW_PORT));
+                    mEtQueueName.setEnabled(false);
+                } else {
+                    mEtPort.setText(String.valueOf(PrinterConfig.DEFAULT_LPR_PORT));
+                    mEtQueueName.setEnabled(true);
+                }
+            }
+        });
+
+        mBtnTestConnection.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final PrinterProfile temp = buildProfileFromForm();
+                Toast.makeText(MyActivity.this, "Đang kiểm tra " + temp.getIp() + ":" + temp.getPort() + "...", Toast.LENGTH_SHORT).show();
+                mPrintUtility.testRouterConnection(temp.toPrinterConfig(), new PrintUtility.PrintCallback() {
+                    @Override
+                    public void onStatusUpdate(int progressPercent, String message) {}
+
+                    @Override
+                    public void onSuccess(String message) {
+                        Toast.makeText(MyActivity.this, "Kết nối thành công! " + message, Toast.LENGTH_LONG).show();
+                    }
+
+                    @Override
+                    public void onError(final String errorMessage) {
+                        final boolean tryRaw = temp.isLpr();
+                        final int altPort = tryRaw ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
+                        final String altProto = tryRaw ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
+                        PrinterConfig altCfg = new PrinterConfig(temp.getIp(), altProto, altPort, temp.getQueueName(), temp.getPrintMode());
+                        mPrintUtility.testRouterConnection(altCfg, new PrintUtility.PrintCallback() {
+                            @Override
+                            public void onStatusUpdate(int progressPercent, String message) {}
+
+                            @Override
+                            public void onSuccess(String msg) {
+                                new AlertDialog.Builder(MyActivity.this)
+                                        .setTitle("Phát hiện cổng " + altProto + " (" + altPort + ") đang mở")
+                                        .setMessage("Router " + temp.getIp() + " đang đóng cổng " + temp.getPort()
+                                                + ", nhưng cổng " + altProto + " (" + altPort + ") đang hoạt động bình thường.\n\n"
+                                                + "Bạn có muốn chuyển sang " + altProto + " (" + altPort + ") ngay không?")
+                                        .setPositiveButton("Chuyển sang " + altProto + " (" + altPort + ")", new DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface dialog, int which) {
+                                                if (tryRaw) mRbRaw.setChecked(true);
+                                                else mRbLpr.setChecked(true);
+                                                mEtPort.setText(String.valueOf(altPort));
+                                                PrinterProfile updated = buildProfileFromForm();
+                                                PrinterProfile.upsertAndSelect(MyActivity.this, updated);
+                                                loadActivePrinterToUi();
+                                                checkActivePrinterOnline();
+                                                Toast.makeText(MyActivity.this, "Đã chuyển sang " + altProto + ":" + altPort + "!", Toast.LENGTH_SHORT).show();
+                                            }
+                                        })
+                                        .setNegativeButton("Để sau", null)
+                                        .show();
+                            }
+
+                            @Override
+                            public void onError(String err2) {
+                                Toast.makeText(MyActivity.this, errorMessage, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                });
+            }
+        });
+
+        mBtnSavePrinter.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                PrinterProfile profile = buildProfileFromForm();
+                PrinterProfile.upsertAndSelect(MyActivity.this, profile);
+                loadActivePrinterToUi();
+                checkActivePrinterOnline();
+                Toast.makeText(MyActivity.this, "Đã chọn máy in: " + profile.getName(), Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        // Settings Tab
+        mRgPrintMode.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                String mode = PrinterConfig.MODE_CANON_G1010_BW;
+                if (checkedId == R.id.rbModeColor) mode = PrinterConfig.MODE_CANON_G1010_COLOR;
+                else if (checkedId == R.id.rbModeRaw) mode = PrinterConfig.MODE_RAW_PASSTHROUGH;
+                mActivePrinter.setPrintMode(mode);
+                PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
+            }
+        });
+
+        mBtnCopiesMinus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mActivePrinter.setCopies(mActivePrinter.getCopies() - 1);
+                mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
+                PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
+            }
+        });
+
+        mBtnCopiesPlus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mActivePrinter.setCopies(mActivePrinter.getCopies() + 1);
+                mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
+                PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
+            }
+        });
+
+        mBtnDownloadAndPrint.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showDownloadAndPrintDialog(); }
+        });
+
+        mBtnSystemPrintSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    Intent intent = new Intent(Settings.ACTION_PRINT_SETTINGS);
+                    startActivity(intent);
+                    Toast.makeText(MyActivity.this, "Hãy bật 'PrinterOne' để in từ mọi ứng dụng Android!", Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(MyActivity.this, "Mở Cài đặt > Kết nối > In ấn > Bật PrinterOne", Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    // ---- Incoming Android Share / View Intent Handling ----
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        String type = intent.getType();
+
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri streamUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (streamUri != null) {
+                selectTab(0);
+                showSingleFilePrintOptionsDialog(streamUri, type);
+            } else if ("text/plain".equals(type)) {
+                String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+                String sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                if (sharedText != null && !sharedText.trim().isEmpty()) {
+                    selectTab(0);
+                    showQuickNoteDialog(sharedSubject, sharedText);
+                }
+            }
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (uris != null && !uris.isEmpty()) {
+                selectTab(0);
+                if (uris.size() == 1) {
+                    showSingleFilePrintOptionsDialog(uris.get(0), type);
+                } else {
+                    showMultiPhotoPrintOptionsDialog(uris);
+                }
+            }
+        } else if (Intent.ACTION_VIEW.equals(action)) {
+            Uri dataUri = intent.getData();
+            if (dataUri != null) {
+                selectTab(0);
+                showSingleFilePrintOptionsDialog(dataUri, type);
+            }
+        }
+    }
+
+    // ---- Pre-Print Options Dialogs (NetPrinter-inspired) ----
+
+    private void showSingleFilePrintOptionsDialog(final Uri uri, final String hintMimeType) {
+        final String displayName = PrintJobManager.resolveDisplayName(this, uri);
+        String resolvedMime = getContentResolver().getType(uri);
+        if (resolvedMime == null) resolvedMime = hintMimeType;
+        final String mimeType = resolvedMime;
+        final String ext = PrintJobManager.resolveExtension(displayName, mimeType);
+        final boolean isPdf = "pdf".equalsIgnoreCase(ext)
+                || (mimeType != null && mimeType.toLowerCase(Locale.US).contains("pdf"));
+        final boolean isPrn = "prn".equalsIgnoreCase(ext);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(40, 20, 40, 16);
+        scroll.addView(root);
+
+        // Live Preview Thumbnail Box (PDF page 1 or Image)
+        final ImageView ivPreview = new ImageView(this);
+        ivPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ivPreview.setBackgroundColor(0xFFE2E8F0);
+        ivPreview.setPadding(12, 12, 12, 12);
+        LinearLayout.LayoutParams lpPrev = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 380);
+        lpPrev.setMargins(0, 0, 0, 12);
+        ivPreview.setLayoutParams(lpPrev);
+        ivPreview.setVisibility(isPrn ? View.GONE : View.VISIBLE);
+        root.addView(ivPreview);
+
+        final TextView tvFileInfo = new TextView(this);
+        tvFileInfo.setText(displayName + (isPdf ? " (đang tải xem trước...)" : ""));
+        tvFileInfo.setTextColor(0xFF0F172A);
+        tvFileInfo.setTextSize(14f);
+        tvFileInfo.setTypeface(null, android.graphics.Typeface.BOLD);
+        root.addView(tvFileInfo);
+
+        // Printer Selector Dropdown
+        final List<PrinterProfile> allPrinters = PrinterProfile.loadAll(this);
+        String[] printerNames = new String[allPrinters.size()];
+        int activeIdx = 0;
+        for (int i = 0; i < allPrinters.size(); i++) {
+            PrinterProfile p = allPrinters.get(i);
+            printerNames[i] = p.getName() + " (" + p.getIp() + ":" + p.getPort() + ")";
+            if (mActivePrinter != null && p.getId().equals(mActivePrinter.getId())) {
+                activeIdx = i;
+            }
+        }
+        root.addView(makeSectionLabel("Máy in:"));
+        final Spinner spPrinter = new Spinner(this);
+        spPrinter.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, printerNames));
+        spPrinter.setSelection(activeIdx);
+        root.addView(spPrinter);
+
+        // Row: Copies | Paper Size
+        LinearLayout rowCopiesPaper = new LinearLayout(this);
+        rowCopiesPaper.setOrientation(LinearLayout.HORIZONTAL);
+        rowCopiesPaper.setPadding(0, 8, 0, 0);
+
+        LinearLayout colCopies = new LinearLayout(this);
+        colCopies.setOrientation(LinearLayout.VERTICAL);
+        colCopies.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        colCopies.addView(makeSectionLabel("Bản sao:"));
+        final EditText etCopies = new EditText(this);
+        etCopies.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etCopies.setText(String.valueOf(mActivePrinter.getCopies()));
+        colCopies.addView(etCopies);
+
+        LinearLayout colPaper = new LinearLayout(this);
+        colPaper.setOrientation(LinearLayout.VERTICAL);
+        colPaper.setPadding(16, 0, 0, 0);
+        colPaper.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
+        colPaper.addView(makeSectionLabel("Khổ giấy:"));
+        final Spinner spPaper = new Spinner(this);
+        spPaper.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"ISO A4", "ISO A5", "Letter", "Ảnh 4x6"}));
+        colPaper.addView(spPaper);
+
+        rowCopiesPaper.addView(colCopies);
+        rowCopiesPaper.addView(colPaper);
+        root.addView(rowCopiesPaper);
+
+        // Row: Color Mode | Orientation
+        LinearLayout rowColorOrient = new LinearLayout(this);
+        rowColorOrient.setOrientation(LinearLayout.HORIZONTAL);
+
+        LinearLayout colColor = new LinearLayout(this);
+        colColor.setOrientation(LinearLayout.VERTICAL);
+        colColor.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
+        colColor.addView(makeSectionLabel("Màu:"));
+        final Spinner spMode = new Spinner(this);
+        spMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Đen trắng", "Màu (CMYK)", "Raw (.prn)"}));
+        if (isPrn || PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mActivePrinter.getPrintMode())) {
+            spMode.setSelection(2);
+        } else if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode())) {
+            spMode.setSelection(1);
+        } else {
+            spMode.setSelection(0);
+        }
+        colColor.addView(spMode);
+
+        LinearLayout colOrient = new LinearLayout(this);
+        colOrient.setOrientation(LinearLayout.VERTICAL);
+        colOrient.setPadding(16, 0, 0, 0);
+        colOrient.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        colOrient.addView(makeSectionLabel("Bố trí:"));
+        final Spinner spOrient = new Spinner(this);
+        spOrient.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Tự động", "Dọc", "Ngang"}));
+        colOrient.addView(spOrient);
+
+        rowColorOrient.addView(colColor);
+        rowColorOrient.addView(colOrient);
+        root.addView(rowColorOrient);
+
+        // PDF Page Range & Manual Duplex
+        final EditText etFromPage = new EditText(this);
+        final EditText etToPage = new EditText(this);
+        final Spinner spPageFilter = new Spinner(this);
+        final CheckBox cbReverse = new CheckBox(this);
+        if (isPdf) {
+            root.addView(makeSectionLabel("Trang (để trống = tất cả):"));
+            LinearLayout rowPages = new LinearLayout(this);
+            rowPages.setOrientation(LinearLayout.HORIZONTAL);
+            rowPages.setGravity(Gravity.CENTER_VERTICAL);
+
+            etFromPage.setInputType(InputType.TYPE_CLASS_NUMBER);
+            etFromPage.setHint("Từ (1)");
+            etFromPage.setText("1");
+            etFromPage.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView dash = new TextView(this);
+            dash.setText("  -  ");
+
+            etToPage.setInputType(InputType.TYPE_CLASS_NUMBER);
+            etToPage.setHint("Đến trang");
+            etToPage.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            rowPages.addView(etFromPage);
+            rowPages.addView(dash);
+            rowPages.addView(etToPage);
+            root.addView(rowPages);
+
+            root.addView(makeSectionLabel("Hai mặt thủ công (Manual Duplex):"));
+            spPageFilter.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                    new String[]{
+                            PrintOptions.getPageFilterName(PrintOptions.PAGE_FILTER_ALL),
+                            PrintOptions.getPageFilterName(PrintOptions.PAGE_FILTER_ODD),
+                            PrintOptions.getPageFilterName(PrintOptions.PAGE_FILTER_EVEN)
+                    }));
+            root.addView(spPageFilter);
+
+            cbReverse.setText("In ngược thứ tự (trang cuối trước)");
+            root.addView(cbReverse);
+        }
+
+        // Scaling & Dithering
+        root.addView(makeSectionLabel("Tỉ lệ & Lề:"));
+        final Spinner spScale = new Spinner(this);
+        spScale.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Vừa trang (Có lề chuẩn)", "Phóng đầy trang (Không lề)"}));
+        root.addView(spScale);
+
+        root.addView(makeSectionLabel("Thuật toán xử lý ảnh (Dithering):"));
+        final Spinner spDither = new Spinner(this);
+        spDither.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{
+                        PrintOptions.getDitherName(PrintOptions.DITHER_FLOYD_STEINBERG),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_ORDERED_BAYER),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD)
+                }));
+        root.addView(spDither);
+
+        // Brightness SeekBar (-40% .. +40%)
+        final TextView tvBright = makeSectionLabel("Độ sáng bản in: 0%");
+        root.addView(tvBright);
+        final SeekBar sbBrightness = new SeekBar(this);
+        sbBrightness.setMax(80);
+        sbBrightness.setProgress(40);
+        sbBrightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int val = progress - 40;
+                tvBright.setText("Độ sáng bản in: " + (val >= 0 ? "+" : "") + val + "%");
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        root.addView(sbBrightness);
+
+        final CheckBox cbFastMode = new CheckBox(this);
+        cbFastMode.setText("Chế độ nhanh 150 DPI (tối ưu cho file lớn)");
+        root.addView(cbFastMode);
+
+        // Async preview + PDF page count loader
+        final File[] preCopiedFile = new File[1];
+        if (!isPrn) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        String tmpExt = isPdf ? ".pdf" : (ext.isEmpty() ? ".img" : "." + ext);
+                        File f = PrintJobManager.getInstance().copyUriToSpool(
+                                MyActivity.this, uri, "preview_" + System.currentTimeMillis() + tmpExt);
+                        preCopiedFile[0] = f;
+                        final int pageCount = isPdf ? CanonG1010RasterEncoder.getPdfPageCount(f) : 1;
+                        final Bitmap thumb = isPdf
+                                ? CanonG1010RasterEncoder.renderPdfPagePreview(f, 0, 520, 400)
+                                : CanonG1010RasterEncoder.decodeSampledBitmap(f, 520, 400);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (thumb != null) {
+                                    ivPreview.setImageBitmap(thumb);
+                                } else {
+                                    ivPreview.setVisibility(View.GONE);
+                                }
+                                if (isPdf && pageCount > 0) {
+                                    tvFileInfo.setText(displayName + " (" + pageCount + " trang)");
+                                    if (etToPage.getText().toString().trim().isEmpty()) {
+                                        etToPage.setText(String.valueOf(pageCount));
+                                    }
+                                } else {
+                                    tvFileInfo.setText(displayName);
+                                }
+                            }
+                        });
+                    } catch (Exception ignored) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                ivPreview.setVisibility(View.GONE);
+                                tvFileInfo.setText(displayName);
+                            }
+                        });
+                    }
+                }
+            }).start();
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Tùy chọn in ấn")
+                .setView(scroll)
+                .setPositiveButton("In ngay (Nền)", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        PrinterProfile chosen = allPrinters.get(Math.max(0, spPrinter.getSelectedItemPosition()));
+                        PrinterConfig config = chosen.toPrinterConfig();
+                        int modePos = spMode.getSelectedItemPosition();
+                        if (modePos == 1) config.setPrintMode(PrinterConfig.MODE_CANON_G1010_COLOR);
+                        else if (modePos == 2) config.setPrintMode(PrinterConfig.MODE_RAW_PASSTHROUGH);
+                        else config.setPrintMode(PrinterConfig.MODE_CANON_G1010_BW);
+
+                        PrintOptions opts = new PrintOptions();
+                        opts.copies = parsePositiveInt(etCopies.getText().toString(), 1, 20);
+                        String[] paperCodes = new String[]{
+                                PrintOptions.PAPER_A4, PrintOptions.PAPER_A5,
+                                PrintOptions.PAPER_LETTER, PrintOptions.PAPER_4X6};
+                        opts.paperSize = paperCodes[Math.max(0, Math.min(3, spPaper.getSelectedItemPosition()))];
+                        opts.orientation = spOrient.getSelectedItemPosition();
+                        opts.autoRotate = (opts.orientation == PrintOptions.ORIENTATION_AUTO);
+                        opts.scaleMode = spScale.getSelectedItemPosition();
+                        opts.ditherMode = spDither.getSelectedItemPosition();
+                        opts.brightness = sbBrightness.getProgress() - 40;
+                        opts.fastLowMemMode = cbFastMode.isChecked();
+                        if (isPdf) {
+                            opts.fromPage = parsePositiveInt(etFromPage.getText().toString(), 1, 99999);
+                            String toStr = etToPage.getText().toString().trim();
+                            opts.toPage = toStr.isEmpty() ? Integer.MAX_VALUE : parsePositiveInt(toStr, opts.fromPage, 99999);
+                            opts.pageFilter = spPageFilter.getSelectedItemPosition();
+                            opts.reverseOrder = cbReverse.isChecked();
+                        }
+
+                        if (preCopiedFile[0] != null && preCopiedFile[0].exists()) {
+                            int jobType = PrintJobManager.detectJobType(ext, mimeType, config);
+                            PrintJobManager.getInstance().enqueueSpoolFile(
+                                    MyActivity.this, preCopiedFile[0], displayName, jobType, config, opts, null);
+                            preCopiedFile[0] = null;
+                        } else {
+                            PrintJobManager.getInstance().enqueueUri(MyActivity.this, uri, config, opts);
+                        }
+                        Toast.makeText(MyActivity.this, "Đã đưa '" + displayName + "' vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Hủy", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (preCopiedFile[0] != null && preCopiedFile[0].exists()) {
+                            try { preCopiedFile[0].delete(); } catch (Exception ignored) {}
+                        }
+                    }
+                })
+                .show();
+    }
+
+    private void showMultiPhotoPrintOptionsDialog(final List<Uri> uris) {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(44, 24, 44, 16);
+        scroll.addView(root);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setText("Đã chọn " + uris.size() + " ảnh -> " + mActivePrinter.getName());
+        tvInfo.setTextColor(0xFF0F172A);
+        tvInfo.setTextSize(14f);
+        tvInfo.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvInfo.setPadding(0, 0, 0, 12);
+        root.addView(tvInfo);
+
+        root.addView(makeSectionLabel("Bố cục ghép ảnh (N-up):"));
+        final Spinner spLayout = new Spinner(this);
+        spLayout.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"1 ảnh / trang A4", "2 ảnh / trang A4", "4 ảnh / trang A4"}));
+        root.addView(spLayout);
+
+        root.addView(makeSectionLabel("Chế độ màu:"));
+        final Spinner spMode = new Spinner(this);
+        spMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Đen trắng (Tốc độ cao)", "In màu (CMYK)"}));
+        spMode.setSelection(PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode()) ? 1 : 0);
+        root.addView(spMode);
+
+        root.addView(makeSectionLabel("Thuật toán xử lý ảnh:"));
+        final Spinner spDither = new Spinner(this);
+        spDither.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{
+                        PrintOptions.getDitherName(PrintOptions.DITHER_FLOYD_STEINBERG),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_ORDERED_BAYER),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD)
+                }));
+        root.addView(spDither);
+
+        new AlertDialog.Builder(this)
+                .setTitle("In nhiều ảnh (" + uris.size() + " ảnh)")
+                .setView(scroll)
+                .setPositiveButton("In ngay (Nền)", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        PrinterConfig config = mActivePrinter.toPrinterConfig();
+                        config.setPrintMode(spMode.getSelectedItemPosition() == 1
+                                ? PrinterConfig.MODE_CANON_G1010_COLOR
+                                : PrinterConfig.MODE_CANON_G1010_BW);
+                        PrintOptions opts = new PrintOptions();
+                        opts.copies = mActivePrinter.getCopies();
+                        int lay = spLayout.getSelectedItemPosition();
+                        opts.photosPerPage = (lay == 1) ? 2 : (lay == 2 ? 4 : 1);
+                        opts.ditherMode = spDither.getSelectedItemPosition();
+                        PrintJobManager.getInstance().enqueueMultipleImages(MyActivity.this, uris, config, opts);
+                        Toast.makeText(MyActivity.this, "Đã đưa " + uris.size() + " ảnh vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private TextView makeSectionLabel(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(0xFF475569);
+        tv.setTextSize(12f);
+        tv.setPadding(0, 10, 0, 4);
+        return tv;
+    }
+
+    private int parsePositiveInt(String s, int def, int max) {
+        try {
+            int v = Integer.parseInt(s.trim());
+            if (v < 1) return def;
+            return Math.min(v, max);
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    // ---- Print Queue & History Dialog ----
+
+    private void showPrintQueueDialog() {
+        ScrollView scroll = new ScrollView(this);
+        mQueueDialogList = new LinearLayout(this);
+        mQueueDialogList.setOrientation(LinearLayout.VERTICAL);
+        mQueueDialogList.setPadding(32, 20, 32, 20);
+        scroll.addView(mQueueDialogList);
+
+        renderQueueDialogItems(PrintJobManager.getInstance().getJobsSnapshot());
+
+        mQueueDialog = new AlertDialog.Builder(this)
+                .setTitle("Hàng đợi & Lịch sử in nền")
+                .setView(scroll)
+                .setPositiveButton("Đóng", null)
+                .setNeutralButton("Xóa đã xong", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        PrintJobManager.getInstance().clearFinished();
+                    }
+                })
+                .setOnDismissListener(new DialogInterface.OnDismissListener() {
+                    @Override
+                    public void onDismiss(DialogInterface dialog) {
+                        mQueueDialog = null;
+                        mQueueDialogList = null;
+                    }
+                })
+                .show();
+    }
+
+    private void renderQueueDialogItems(List<PrintJob> jobs) {
+        if (mQueueDialogList == null) return;
+        mQueueDialogList.removeAllViews();
+
+        if (jobs == null || jobs.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Chưa có lệnh in nào trong hàng đợi.");
+            empty.setTextColor(0xFF64748B);
+            empty.setPadding(8, 24, 8, 24);
+            mQueueDialogList.addView(empty);
+            return;
+        }
+
+        for (final PrintJob job : jobs) {
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(20, 16, 20, 16);
+            int bgColor = job.isRunning() ? 0xFFEFF6FF
+                    : (job.status == PrintJob.STATUS_FAILED ? 0xFFFEF2F2 : 0xFFF8FAFC);
+            item.setBackgroundColor(bgColor);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, 10);
+            item.setLayoutParams(lp);
+
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView tvTitle = new TextView(this);
+            tvTitle.setText(job.title + " [" + job.getStatusLabel() + "]");
+            tvTitle.setTextColor(0xFF0F172A);
+            tvTitle.setTextSize(13f);
+            tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            topRow.addView(tvTitle);
+
+            if (job.isActive()) {
+                TextView btnCancel = new TextView(this);
+                btnCancel.setText("Hủy");
+                btnCancel.setTextColor(0xFFDC2626);
+                btnCancel.setTypeface(null, android.graphics.Typeface.BOLD);
+                btnCancel.setPadding(16, 4, 4, 4);
+                btnCancel.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        PrintJobManager.getInstance().cancelJob(job.id);
+                    }
+                });
+                topRow.addView(btnCancel);
+            } else if (job.status == PrintJob.STATUS_FAILED) {
+                TextView btnRetry = new TextView(this);
+                btnRetry.setText("Thử lại");
+                btnRetry.setTextColor(COLOR_ACTIVE);
+                btnRetry.setTypeface(null, android.graphics.Typeface.BOLD);
+                btnRetry.setPadding(16, 4, 4, 4);
+                btnRetry.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (!PrintJobManager.getInstance().retryJob(MyActivity.this, job.id)) {
+                            Toast.makeText(MyActivity.this, "Không thể thử lại lệnh này.", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+                topRow.addView(btnRetry);
+            }
+            item.addView(topRow);
+
+            TextView tvMsg = new TextView(this);
+            tvMsg.setText(job.statusMessage + (job.isRunning() ? (" (" + job.progress + "%)") : ""));
+            tvMsg.setTextColor(job.status == PrintJob.STATUS_FAILED ? 0xFFB91C1C : 0xFF475569);
+            tvMsg.setTextSize(12f);
+            tvMsg.setPadding(0, 4, 0, 0);
+            item.addView(tvMsg);
+
+            if (job.isRunning()) {
+                ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                pb.setMax(100);
+                pb.setProgress(job.progress);
+                LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 14);
+                pblp.setMargins(0, 6, 0, 0);
+                pb.setLayoutParams(pblp);
+                item.addView(pb);
+            }
+
+            mQueueDialogList.addView(item);
+        }
+    }
+
+    // ---- PrintJobManager.QueueListener (Live Non-Blocking UI Updates) ----
+
+    @Override
+    public void onQueueUpdated(List<PrintJob> jobs, PrintJob activeJob, int pendingCount) {
+        mBtnViewQueue.setText(pendingCount > 0 ? ("Hàng đợi (" + pendingCount + ")") : "Hàng đợi (0)");
+
+        if (activeJob != null && activeJob.isActive()) {
+            mActiveJobId = activeJob.id;
+            mBtnCancelActiveJob.setVisibility(View.VISIBLE);
+            mPbPrintProgress.setVisibility(View.VISIBLE);
+            mPbPrintProgress.setProgress(activeJob.progress);
+            String prefix = pendingCount > 1 ? ("[1/" + pendingCount + "] ") : "";
+            mTvStatus.setText(prefix + activeJob.statusMessage + " (" + activeJob.progress + "%)");
+        } else {
+            mActiveJobId = null;
+            mBtnCancelActiveJob.setVisibility(View.GONE);
+            mPbPrintProgress.setVisibility(View.GONE);
+            if (jobs != null && !jobs.isEmpty()) {
+                PrintJob latest = jobs.get(0);
+                mTvStatus.setText(latest.statusMessage);
+            } else {
+                mTvStatus.setText("Sẵn sàng in tới " + mActivePrinter.getName() + " (Hỗ trợ bộ đệm nền)");
+            }
+        }
+
+        if (mQueueDialog != null && mQueueDialog.isShowing()) {
+            renderQueueDialogItems(jobs);
+        }
+    }
+
+    @Override
+    public void onJobFinished(PrintJob job) {
+        if (job == null) return;
+        if (job.status == PrintJob.STATUS_COMPLETED) {
+            Toast.makeText(this, "In xong: " + job.title, Toast.LENGTH_SHORT).show();
+        } else if (job.status == PrintJob.STATUS_FAILED) {
+            Toast.makeText(this, "Lỗi in '" + job.title + "': " + job.errorMessage, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---- Printers Tab Helpers ----
+
+    private PrinterProfile buildProfileFromForm() {
+        String name = mEtPrinterName.getText().toString().trim();
+        String ip = mEtRouterIp.getText().toString().trim();
+        if (ip.isEmpty()) ip = PrinterConfig.DEFAULT_ROUTER_IP;
+        if (name.isEmpty()) name = "Canon G1010 (" + ip + ")";
+        String proto = mRbRaw.isChecked() ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
+        int defPort = mRbRaw.isChecked() ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
+        int port = defPort;
+        try {
+            port = Integer.parseInt(mEtPort.getText().toString().trim());
+        } catch (NumberFormatException ignored) {}
+        String queue = mEtQueueName.getText().toString().trim();
+        if (queue.isEmpty()) queue = PrinterConfig.DEFAULT_LPR_QUEUE;
+
+        PrinterProfile p = new PrinterProfile(name, ip, proto, port, queue, mActivePrinter.getPrintMode());
+        p.setCopies(mActivePrinter.getCopies());
+        return p;
+    }
+
+    private void startLanDiscovery() {
+        mIsScanning = true;
+        mContainerDiscoveredPrinters.removeAllViews();
+        mPbLanScan.setVisibility(View.VISIBLE);
+        mPbLanScan.setProgress(0);
+        mBtnScanLan.setText("Dừng quét...");
+
+        mLanScanner.startScan(this, null, new LanPrinterScanner.ScanListener() {
+            @Override
+            public void onScanStarted(String subnetPrefix) {
+                mTvScanSubtitle.setText("Đang quét Bonjour/mDNS & mạng LAN " + subnetPrefix + "1 - 254...");
+            }
+
+            @Override
+            public void onProgress(int scannedHosts, int totalHosts) {
+                mPbLanScan.setProgress(scannedHosts);
+            }
+
+            @Override
+            public void onPrinterFound(final LanPrinterScanner.DiscoveredPrinter printer) {
+                addDiscoveredPrinterRow(printer);
+            }
+
+            @Override
+            public void onScanFinished(List<LanPrinterScanner.DiscoveredPrinter> allFound) {
+                mIsScanning = false;
+                mBtnScanLan.setText("Quét lại máy in trong mạng LAN");
+                mPbLanScan.setVisibility(View.GONE);
+                if (allFound.isEmpty()) {
+                    mTvScanSubtitle.setText("Không tìm thấy máy in tự động. Hãy nhập IP thủ công bên dưới (VD: 192.168.11.10).");
+                } else {
+                    mTvScanSubtitle.setText("Tìm thấy " + allFound.size() + " thiết bị in trong mạng LAN. Chạm để kết nối:");
+                }
+            }
+        });
+    }
+
+    private void addDiscoveredPrinterRow(final LanPrinterScanner.DiscoveredPrinter dp) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(24, 20, 24, 20);
+        row.setBackgroundColor(0xFFF0F7FF);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 8, 0, 0);
+        row.setLayoutParams(lp);
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(dp.ip + "  (" + dp.getPortsSummary() + ")");
+        tvTitle.setTextColor(0xFF0F172A);
+        tvTitle.setTextSize(14f);
+        tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+
+        TextView tvSub = new TextView(this);
+        tvSub.setText(dp.getSuggestedName());
+        tvSub.setTextColor(0xFF475569);
+        tvSub.setTextSize(12f);
+
+        textCol.addView(tvTitle);
+        textCol.addView(tvSub);
+
+        TextView tvAction = new TextView(this);
+        tvAction.setText("Chọn");
+        tvAction.setTextColor(COLOR_ACTIVE);
+        tvAction.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvAction.setPadding(16, 8, 8, 8);
+
+        row.addView(textCol);
+        row.addView(tvAction);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                PrinterProfile profile = dp.toProfile();
+                PrinterProfile.upsertAndSelect(MyActivity.this, profile);
+                loadActivePrinterToUi();
+                checkActivePrinterOnline();
+                Toast.makeText(MyActivity.this, "Đã thêm & kết nối: " + profile.getIp(), Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        mContainerDiscoveredPrinters.addView(row);
+    }
+
+    private void renderSavedPrintersList() {
+        mContainerSavedPrinters.removeAllViews();
+        List<PrinterProfile> all = PrinterProfile.loadAll(this);
+        for (final PrinterProfile p : all) {
+            boolean isActive = mActivePrinter != null && p.getId().equals(mActivePrinter.getId());
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(20, 18, 20, 18);
+            row.setBackgroundColor(isActive ? 0xFFEFF6FF : 0xFFF8FAFC);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 6, 0, 0);
+            row.setLayoutParams(lp);
+
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvName = new TextView(this);
+            tvName.setText(p.getName() + (isActive ? "  [Đang chọn]" : ""));
+            tvName.setTextColor(isActive ? COLOR_ACTIVE : 0xFF1E293B);
+            tvName.setTextSize(14f);
+            tvName.setTypeface(null, android.graphics.Typeface.BOLD);
+
+            TextView tvSub = new TextView(this);
+            tvSub.setText(p.getSubtitle());
+            tvSub.setTextColor(0xFF64748B);
+            tvSub.setTextSize(12f);
+
+            info.addView(tvName);
+            info.addView(tvSub);
+            row.addView(info);
+
+            if (all.size() > 1) {
+                TextView tvDel = new TextView(this);
+                tvDel.setText("Xóa");
+                tvDel.setTextColor(0xFFDC2626);
+                tvDel.setPadding(20, 8, 8, 8);
+                tvDel.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        PrinterProfile.delete(MyActivity.this, p.getId());
+                        loadActivePrinterToUi();
+                        checkActivePrinterOnline();
+                    }
+                });
+                row.addView(tvDel);
+            }
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    PrinterProfile.setActiveId(MyActivity.this, p.getId());
+                    loadActivePrinterToUi();
+                    checkActivePrinterOnline();
+                    Toast.makeText(MyActivity.this, "Đã chuyển sang: " + p.getName(), Toast.LENGTH_SHORT).show();
+                }
+            });
+
+            mContainerSavedPrinters.addView(row);
+        }
+    }
+
+    private void openFilePicker(int requestCode, String[] mimeTypes, boolean allowMultiple) {
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+            if (allowMultiple) {
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+        } else {
+            intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("*/*");
+        }
+        startActivityForResult(intent, requestCode);
+    }
+
+    private void showQuickNoteDialog(String initialTitle, String initialBody) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(40, 24, 40, 12);
+
+        final EditText etTitle = new EditText(this);
+        etTitle.setHint("Tiêu đề (tùy chọn)");
+        etTitle.setSingleLine(true);
+        if (initialTitle != null) etTitle.setText(initialTitle);
+
+        final EditText etBody = new EditText(this);
+        etBody.setHint("Nhập nội dung cần in nhanh...");
+        etBody.setMinLines(5);
+        etBody.setGravity(Gravity.TOP | Gravity.LEFT);
+        if (initialBody != null) etBody.setText(initialBody);
+
+        container.addView(etTitle);
+        container.addView(etBody);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Quick Text Print")
+                .setView(container)
+                .setPositiveButton("In ngay (Nền)", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String body = etBody.getText().toString().trim();
+                        if (body.isEmpty()) {
+                            Toast.makeText(MyActivity.this, "Vui lòng nhập nội dung cần in", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        PrintOptions opts = new PrintOptions();
+                        opts.copies = mActivePrinter.getCopies();
+                        PrintJobManager.getInstance().enqueueText(
+                                MyActivity.this,
+                                etTitle.getText().toString(),
+                                body,
+                                mActivePrinter.toPrinterConfig(),
+                                opts
+                        );
+                        Toast.makeText(MyActivity.this, "Đã đưa ghi chú vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    private void showDownloadAndPrintDialog() {
+        final EditText etUrl = new EditText(this);
+        etUrl.setHint("https://example.com/document.pdf");
+        new AlertDialog.Builder(this)
+                .setTitle("Tải PDF & In nền qua PrinterOne")
+                .setView(etUrl)
+                .setPositiveButton("Tải & In", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String url = etUrl.getText().toString().trim();
+                        if (url.isEmpty()) {
+                            Toast.makeText(MyActivity.this, "Vui lòng nhập URL", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (Util.hasConnection(MyActivity.this)) {
+                            Toast.makeText(MyActivity.this, "Đang tải PDF trong nền...", Toast.LENGTH_SHORT).show();
+                            final String fileName = "downloaded_" + System.currentTimeMillis() + ".pdf";
+                            new FileDownloader(MyActivity.this, url, fileName) {
+                                @Override
+                                protected void onPostExecute(Boolean result) {
+                                    if (!result) {
+                                        Toast.makeText(MyActivity.this, "Tải file thất bại!", Toast.LENGTH_LONG).show();
+                                    } else {
+                                        String externalStorageDirectory = Environment.getExternalStorageDirectory().toString();
+                                        File folder = new File(externalStorageDirectory, Constants.CONTROLLER_PDF_FOLDER);
+                                        File downloaded = new File(folder, fileName);
+                                        PrintOptions opts = new PrintOptions();
+                                        opts.copies = mActivePrinter.getCopies();
+                                        PrintJobManager.getInstance().enqueueUri(
+                                                MyActivity.this,
+                                                Uri.fromFile(downloaded),
+                                                mActivePrinter.toPrinterConfig(),
+                                                opts
+                                        );
+                                        Toast.makeText(MyActivity.this, "Đã tải xong & đẩy vào hàng đợi in!", Toast.LENGTH_SHORT).show();
+                                    }
+                                }
+                            }.execute("");
+                        } else {
+                            Toast.makeText(MyActivity.this, "Chưa có kết nối mạng", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if ((requestCode == REQUEST_CODE_PICK_DOCUMENT || requestCode == REQUEST_CODE_PICK_PHOTO)
+                && resultCode == RESULT_OK && data != null) {
+            ClipData clipData = data.getClipData();
+            if (clipData != null && clipData.getItemCount() > 1) {
+                List<Uri> uris = new ArrayList<Uri>();
+                for (int i = 0; i < clipData.getItemCount(); i++) {
+                    Uri u = clipData.getItemAt(i).getUri();
+                    if (u != null) uris.add(u);
+                }
+                if (!uris.isEmpty()) {
+                    showMultiPhotoPrintOptionsDialog(uris);
+                }
+            } else {
+                Uri uri = data.getData();
+                if (uri != null) {
+                    showSingleFilePrintOptionsDialog(uri, null);
+                }
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        PrintJobManager.getInstance().removeListener(this);
+        if (mLanScanner != null) mLanScanner.stopScan();
+        // Do NOT cancel PrintJobManager jobs here - let them keep printing in background!
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mTabHome.getVisibility() != View.VISIBLE) {
+            selectTab(0);
+        } else {
+            finish();
+        }
+    }
+
+    @Override
+    public void onMessage(int status) {
+        mPrintUtility.completePrintJob();
+    }
+
+    @Override
+    public void respondAfterWifiSwitch() {}
+
+    @Override
+    public void update() {
+        mObservable.detach(this);
+    }
+
+    @Override
+    public void updateObserver(boolean bool) {
+        try { mObservable.detach(this); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void updateObserverProgress(int percentage) {}
+}

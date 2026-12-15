@@ -1,0 +1,48 @@
+name: Build PrinterOne iOS (.ipa)
+
+on:
+  push:
+    paths:
+      - 'ios-app/**'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios-app
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app (Release)
+        working-directory: ios-app
+        run: |
+          xcodebuild \
+            -project PrinterOne.xcodeproj \
+            -scheme PrinterOne \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package PrinterOne-iOS.ipa
+        working-directory: ios-app
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/PrinterOne.app Payload/
+          zip -r PrinterOne-iOS.ipa Payload
+
+      - name: Upload PrinterOne-iOS.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrinterOne-iOS-IPA
+          path: ios-app/PrinterOne-iOS.ipa
