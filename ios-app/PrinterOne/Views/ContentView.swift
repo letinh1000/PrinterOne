@@ -283,156 +283,172 @@ struct ContentView: View {
     private var printersTab: some View {
         ScrollView {
             VStack(spacing: 14) {
-                // LAN Scanner Card
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Tìm kiếm máy in tự động (LAN & Bonjour)")
-                        .font(.subheadline.bold())
-                    Text(scanner.statusText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    Button(action: {
-                        if scanner.isScanning { scanner.stopScan() } else { scanner.startScan() }
-                    }) {
-                        Text(scanner.isScanning ? "Dừng quét..." : "Quét máy in trong mạng LAN")
-                            .font(.subheadline.bold())
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Color(red: 0.10, green: 0.45, blue: 0.91))
-                            .cornerRadius(10)
-                    }
-
-                    if scanner.isScanning {
-                        ProgressView(value: scanner.progress)
-                    }
-
-                    ForEach(scanner.discovered) { dp in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(dp.ip) (\(dp.portsSummary))").font(.subheadline.bold())
-                                Text(dp.suggestedName).font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Button("Chọn") {
-                                printerStore.upsertAndSelect(dp.toProfile())
-                                syncFormWithActivePrinter()
-                            }
-                            .font(.caption.bold())
-                        }
-                        .padding(10)
-                        .background(Color(red: 0.94, green: 0.97, blue: 1.0))
-                        .cornerRadius(8)
-                    }
-                }
-                .padding(14)
-                .background(Color.white)
-                .cornerRadius(14)
-
-                // Manual IP Form
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Thêm / Cấu hình máy in IP thủ công").font(.subheadline.bold())
-                    TextField("Tên máy in (VD: Canon G1010)", text: $formName).textFieldStyle(.roundedBorder)
-                    TextField("Địa chỉ IP (VD: 192.168.11.10)", text: $formIp)
-                        .keyboardType(.numbersAndPunctuation)
-                        .textFieldStyle(.roundedBorder)
-
-                    Picker("Giao thức", selection: $formProto) {
-                        ForEach(PrinterProtocol.allCases) { p in
-                            Text(p.displayName).tag(p)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: formProto) { newProto in
-                        formPort = String(newProto.defaultPort)
-                    }
-
-                    HStack {
-                        TextField("Port", text: $formPort)
-                            .keyboardType(.numberPad)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 90)
-                        TextField("LPR Queue (LPRServer)", text: $formQueue)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(formProto == .raw)
-                    }
-
-                    HStack(spacing: 10) {
-                        Button("Kiểm tra") {
-                            let ip = formIp.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let port = Int(formPort) ?? formProto.defaultPort
-                            Task {
-                                let ok = await NetworkPrintClient.testConnection(host: ip, port: port)
-                                alertMessage = ok
-                                    ? "Kết nối thành công tới \(ip):\(port) (\(formProto.rawValue))!"
-                                    : "Không kết nối được tới \(ip):\(port). Hãy thử chuyển sang \(formProto == .lpr ? "RAW (9100)" : "LPR (515)")."
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.blue))
-
-                        Button("Lưu & Chọn") {
-                            let ip = formIp.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let name = formName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let profile = PrinterProfile(
-                                name: name.isEmpty ? "Canon G1010 (\(ip))" : name,
-                                ip: ip.isEmpty ? "192.168.11.10" : ip,
-                                protocol: formProto,
-                                port: Int(formPort) ?? formProto.defaultPort,
-                                queueName: formQueue.isEmpty ? "LPRServer" : formQueue,
-                                colorMode: printerStore.activePrinter.colorMode,
-                                copies: printerStore.activePrinter.copies
-                            )
-                            printerStore.upsertAndSelect(profile)
-                            syncFormWithActivePrinter()
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color(red: 0.10, green: 0.45, blue: 0.91))
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
-                    }
-                }
-                .padding(14)
-                .background(Color.white)
-                .cornerRadius(14)
-
-                // Saved Printers List
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Danh sách máy in đã lưu").font(.subheadline.bold())
-                    ForEach(printerStore.printers) { p in
-                        let isActive = p.id == printerStore.activePrinter.id
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name + (isActive ? " [Đang chọn]" : ""))
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(isActive ? .blue : .primary)
-                                Text(p.subtitle).font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            if printerStore.printers.count > 1 {
-                                Button("Xóa") { printerStore.delete(p) }
-                                    .font(.caption)
-                                    .foregroundColor(.red)
-                            }
-                        }
-                        .padding(10)
-                        .background(isActive ? Color(red: 0.93, green: 0.96, blue: 1.0) : Color(red: 0.97, green: 0.98, blue: 0.99))
-                        .cornerRadius(8)
-                        .onTapGesture {
-                            printerStore.select(p)
-                            syncFormWithActivePrinter()
-                        }
-                    }
-                }
-                .padding(14)
-                .background(Color.white)
-                .cornerRadius(14)
+                lanScannerCard
+                manualPrinterFormCard
+                savedPrintersCard
             }
             .padding(14)
         }
         .background(Color(red: 0.96, green: 0.97, blue: 0.98))
+    }
+
+    private var lanScannerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Tìm kiếm máy in tự động (LAN & Bonjour)")
+                .font(.subheadline.bold())
+            Text(scanner.statusText)
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Button(action: {
+                if scanner.isScanning { scanner.stopScan() } else { scanner.startScan() }
+            }) {
+                Text(scanner.isScanning ? "Dừng quét..." : "Quét máy in trong mạng LAN")
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color(red: 0.10, green: 0.45, blue: 0.91))
+                    .cornerRadius(10)
+            }
+
+            if scanner.isScanning {
+                ProgressView(value: scanner.progress)
+            }
+
+            ForEach(scanner.discovered) { dp in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(dp.ip) (\(dp.portsSummary))").font(.subheadline.bold())
+                        Text(dp.suggestedName).font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("Chọn") {
+                        printerStore.upsertAndSelect(dp.toProfile())
+                        syncFormWithActivePrinter()
+                    }
+                    .font(.caption.bold())
+                }
+                .padding(10)
+                .background(Color(red: 0.94, green: 0.97, blue: 1.0))
+                .cornerRadius(8)
+            }
+        }
+        .padding(14)
+        .background(Color.white)
+        .cornerRadius(14)
+    }
+
+    private var manualPrinterFormCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Thêm / Cấu hình máy in IP thủ công").font(.subheadline.bold())
+            TextField("Tên máy in (VD: Canon G1010)", text: $formName).textFieldStyle(.roundedBorder)
+            TextField("Địa chỉ IP (VD: 192.168.11.10)", text: $formIp)
+                .keyboardType(.numbersAndPunctuation)
+                .textFieldStyle(.roundedBorder)
+
+            Picker("Giao thức", selection: $formProto) {
+                ForEach(PrinterProtocol.allCases) { p in
+                    Text(p.displayName).tag(p)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: formProto) { newProto in
+                formPort = String(newProto.defaultPort)
+            }
+
+            HStack {
+                TextField("Port", text: $formPort)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                TextField("LPR Queue (LPRServer)", text: $formQueue)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(formProto == .raw)
+            }
+
+            HStack(spacing: 10) {
+                Button("Kiểm tra") {
+                    testManualPrinterConnection()
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.blue))
+
+                Button("Lưu & Chọn") {
+                    saveManualPrinterProfile()
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Color(red: 0.10, green: 0.45, blue: 0.91))
+                .foregroundColor(.white)
+                .cornerRadius(10)
+            }
+        }
+        .padding(14)
+        .background(Color.white)
+        .cornerRadius(14)
+    }
+
+    private var savedPrintersCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Danh sách máy in đã lưu").font(.subheadline.bold())
+            ForEach(printerStore.printers) { p in
+                let isActive = p.id == printerStore.activePrinter.id
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name + (isActive ? " [Đang chọn]" : ""))
+                            .font(.subheadline.bold())
+                            .foregroundColor(isActive ? .blue : .primary)
+                        Text(p.subtitle).font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    if printerStore.printers.count > 1 {
+                        Button("Xóa") { printerStore.delete(p) }
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                }
+                .padding(10)
+                .background(isActive ? Color(red: 0.93, green: 0.96, blue: 1.0) : Color(red: 0.97, green: 0.98, blue: 0.99))
+                .cornerRadius(8)
+                .onTapGesture {
+                    printerStore.select(p)
+                    syncFormWithActivePrinter()
+                }
+            }
+        }
+        .padding(14)
+        .background(Color.white)
+        .cornerRadius(14)
+    }
+
+    private func testManualPrinterConnection() {
+        let ip = formIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        let port = Int(formPort) ?? formProto.defaultPort
+        let proto = formProto
+        Task {
+            let ok = await NetworkPrintClient.testConnection(host: ip, port: port)
+            alertMessage = ok
+                ? "Kết nối thành công tới \(ip):\(port) (\(proto.rawValue))!"
+                : "Không kết nối được tới \(ip):\(port). Hãy thử chuyển sang \(proto == .lpr ? "RAW (9100)" : "LPR (515)")."
+        }
+    }
+
+    private func saveManualPrinterProfile() {
+        let ip = formIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = formName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profile = PrinterProfile(
+            name: name.isEmpty ? "Canon G1010 (\(ip))" : name,
+            ip: ip.isEmpty ? "192.168.11.10" : ip,
+            protocol: formProto,
+            port: Int(formPort) ?? formProto.defaultPort,
+            queueName: formQueue.isEmpty ? "LPRServer" : formQueue,
+            colorMode: printerStore.activePrinter.colorMode,
+            copies: printerStore.activePrinter.copies
+        )
+        printerStore.upsertAndSelect(profile)
+        syncFormWithActivePrinter()
     }
 
     // MARK: - Tab 3: Settings

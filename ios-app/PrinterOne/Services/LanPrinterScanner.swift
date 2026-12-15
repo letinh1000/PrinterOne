@@ -141,7 +141,7 @@ final class LanPrinterScanner: ObservableObject {
                                             hasLpr515: svcType.contains("_printer"),
                                             hasIpp631: svcType.contains("_ipp")
                                         )
-                                        Task { @MainActor in
+                                        Task { @MainActor [weak self] in
                                             self?.addUniquePrinter(dp)
                                         }
                                     }
