@@ -25,10 +25,21 @@ PrinterOne/
 │   ├── project.yml             # Cấu hình XcodeGen
 │   └── README.md               # Hướng dẫn chi tiết cho iOS
 └── .github/workflows/
-    └── build-ios.yml           # GitHub Actions tự động build file .ipa cho iOS
+    └── release.yml             # GitHub Actions tự động build & phát hành .apk và .ipa
 ```
 
-## Hướng dẫn build
+## Tự động hóa build & phát hành (GitHub Releases)
+
+Mỗi khi bạn đẩy một tag phiên bản (bắt đầu bằng `v`, ví dụ `v2.2.0`), GitHub Actions sẽ tự động biên dịch cả **Android (`PrinterOne.apk`)** lẫn **iOS (`PrinterOne-iOS.ipa`)** và đính kèm trực tiếp vào trang **Releases**:
+
+```bash
+git tag v2.2.0
+git push origin v2.2.0
+```
+
+Bạn cũng có thể chạy thủ công trong tab **Actions** → **Build & Release PrinterOne (Android & iOS)** → **Run workflow** (nhập `release_tag` nếu muốn tự tạo Release).
+
+## Hướng dẫn build thủ công
 
 ### iOS (`.ipa` qua GitHub Actions hoặc Xcode)
 Xem hướng dẫn chi tiết tại [ios-app/README.md](ios-app/README.md).
