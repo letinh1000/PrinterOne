@@ -29,6 +29,15 @@ struct ContentView: View {
     @State private var showQueueSheet = false
     @State private var showQuickNoteSheet = false
     @State private var showPadavanVpnGuide = false
+    @State private var showAddHpSheet = false
+
+    // Add HP Printer by IP Sheet
+    @State private var hpName = "HP LaserJet Pro M402dw"
+    @State private var hpIp = ""
+    @State private var hpPort = "9100"
+    @State private var hpRemoteEnabled = true
+    @State private var hpRemoteIp = ""
+    @State private var hpRemotePort = ""
 
     // Quick Note
     @State private var noteTitle = ""
@@ -38,6 +47,8 @@ struct ContentView: View {
     @State private var formName = ""
     @State private var formIp = ""
     @State private var formVpnIp = "10.8.0.1"
+    @State private var formVpnPort = ""
+    @State private var formRemoteEnabled = true
     @State private var formProto: PrinterProtocol = .raw
     @State private var formPort = "9100"
     @State private var formQueue = "LPRServer"
@@ -117,6 +128,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showPadavanVpnGuide) {
             padavanVpnGuideSheet
+        }
+        .sheet(isPresented: $showAddHpSheet) {
+            addHpPrinterSheet
         }
         .alert("Thông báo", isPresented: Binding(
             get: { alertMessage != nil },
@@ -320,6 +334,23 @@ struct ContentView: View {
                     .cornerRadius(10)
             }
 
+            Button(action: {
+                hpName = "HP LaserJet Pro M402dw"
+                hpIp = ""
+                hpPort = "9100"
+                hpRemoteEnabled = true
+                hpRemoteIp = ""
+                hpRemotePort = ""
+                showAddHpSheet = true
+            }) {
+                Text("+ Thêm máy in HP theo địa chỉ IP (VD: HP M402dw)")
+                    .font(.subheadline.bold())
+                    .foregroundColor(Color(red: 0.10, green: 0.45, blue: 0.91))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(red: 0.10, green: 0.45, blue: 0.91)))
+            }
+
             if scanner.isScanning {
                 ProgressView(value: scanner.progress)
             }
@@ -354,9 +385,21 @@ struct ContentView: View {
             TextField("Địa chỉ IP (VD: 192.168.11.10)", text: $formIp)
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
-            TextField("IP qua OpenVPN Padavan (VD: 10.8.0.1)", text: $formVpnIp)
-                .keyboardType(.numbersAndPunctuation)
-                .textFieldStyle(.roundedBorder)
+
+            Toggle("Bật in từ xa (OpenVPN / DDNS) cho máy này", isOn: $formRemoteEnabled)
+                .font(.caption)
+
+            if formRemoteEnabled {
+                HStack {
+                    TextField("IP / DDNS từ xa (VD: 10.8.0.1)", text: $formVpnIp)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Port", text: $formVpnPort)
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 78)
+                }
+            }
 
             Picker("Giao thức", selection: $formProto) {
                 ForEach(PrinterProtocol.allCases) { p in
@@ -449,11 +492,14 @@ struct ContentView: View {
     private func saveManualPrinterProfile() {
         let ip = formIp.trimmingCharacters(in: .whitespacesAndNewlines)
         let vpnIp = formVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        let vpnPort = Int(formVpnPort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         let name = formName.trimmingCharacters(in: .whitespacesAndNewlines)
         let profile = PrinterProfile(
             name: name.isEmpty ? "Canon G1010 (\(ip))" : name,
             ip: ip.isEmpty ? "192.168.11.10" : ip,
             remoteVpnIp: vpnIp,
+            remotePort: vpnPort,
+            remoteEnabled: formRemoteEnabled,
             protocol: formProto,
             port: Int(formPort) ?? formProto.defaultPort,
             queueName: formQueue.isEmpty ? "LPRServer" : formQueue,
@@ -561,6 +607,62 @@ struct ContentView: View {
         }
     }
 
+    private var addHpPrinterSheet: some View {
+        NavigationView {
+            Form {
+                Section("Thông tin máy in HP (JetDirect RAW 9100 / PDF Direct)") {
+                    TextField("Tên máy in (VD: HP LaserJet Pro M402dw)", text: $hpName)
+                    TextField("Địa chỉ IP máy in HP (VD: 192.168.1.50)", text: $hpIp)
+                        .keyboardType(.numbersAndPunctuation)
+                    TextField("Cổng JetDirect (mặc định 9100)", text: $hpPort)
+                        .keyboardType(.numberPad)
+                }
+
+                Section("Cấu hình in từ xa riêng cho máy HP này") {
+                    Toggle("Bật in từ xa (OpenVPN / DDNS)", isOn: $hpRemoteEnabled)
+                    if hpRemoteEnabled {
+                        TextField("IP / Tên miền từ xa (VD: 192.168.1.50 / 10.8.0.x)", text: $hpRemoteIp)
+                            .keyboardType(.numbersAndPunctuation)
+                        TextField("Port từ xa (để trống = 9100)", text: $hpRemotePort)
+                            .keyboardType(.numberPad)
+                    }
+                }
+            }
+            .navigationTitle("Thêm máy in HP theo IP")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Hủy") { showAddHpSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lưu & Chọn") {
+                        let ip = hpIp.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !ip.isEmpty else { return }
+                        let name = hpName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let port = Int(hpPort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 9100
+                        let rPort = Int(hpRemotePort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                        let profile = PrinterProfile(
+                            name: name.isEmpty ? "HP Printer (\(ip))" : name,
+                            ip: ip,
+                            remoteVpnIp: hpRemoteIp.trimmingCharacters(in: .whitespacesAndNewlines),
+                            remotePort: rPort,
+                            remoteEnabled: hpRemoteEnabled,
+                            protocol: .raw,
+                            port: port,
+                            queueName: "LPRServer",
+                            colorMode: .hpPdfDirect,
+                            copies: 1
+                        )
+                        printerStore.upsertAndSelect(profile)
+                        syncFormWithActivePrinter()
+                        showAddHpSheet = false
+                    }
+                    .bold()
+                }
+            }
+        }
+    }
+
     private var padavanVpnGuideSheet: some View {
         NavigationView {
             ScrollView {
@@ -632,6 +734,8 @@ struct ContentView: View {
         formName = p.name
         formIp = p.ip
         formVpnIp = p.remoteVpnIp
+        formVpnPort = p.remotePort > 0 ? String(p.remotePort) : ""
+        formRemoteEnabled = p.remoteEnabled
         formProto = p.protocol
         formPort = String(p.port)
         formQueue = p.queueName

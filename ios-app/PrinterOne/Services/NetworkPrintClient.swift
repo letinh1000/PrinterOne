@@ -105,35 +105,37 @@ final class NetworkPrintClient {
 
         do {
             try await sendToHostWithProtocolFallback(
-                host: profile.ip, profile: profile, dataURL: dataURL, dataSize: size,
+                host: profile.ip, primaryPort: profile.port, profile: profile, dataURL: dataURL, dataSize: size,
                 jobName: jobName, isCancelled: isCancelled, onProgress: onProgress
             )
         } catch PrintError.connectFailed(_) {
             if profile.hasDistinctVpnIp {
                 let vpnHost = profile.remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
-                onProgress(6, "LAN \(profile.ip) không phản hồi, thử in từ xa qua OpenVPN (\(vpnHost))...")
+                let vpnPort = profile.effectiveRemotePort
+                onProgress(6, "LAN \(profile.ip) không phản hồi, thử in từ xa qua \(vpnHost):\(vpnPort)...")
                 do {
                     try await sendToHostWithProtocolFallback(
-                        host: vpnHost, profile: profile, dataURL: dataURL, dataSize: size,
+                        host: vpnHost, primaryPort: vpnPort, profile: profile, dataURL: dataURL, dataSize: size,
                         jobName: jobName, isCancelled: isCancelled, onProgress: onProgress
                     )
                     return
                 } catch PrintError.connectFailed(_) {
                     throw PrintError.connectFailed(
-                        "Không thể kết nối máy in qua LAN (\(profile.ip)) lẫn OpenVPN (\(vpnHost)). "
-                        + "Nếu đang ở ngoài (4G/5G), hãy bật OpenVPN Connect tới router Padavan trước."
+                        "Không thể kết nối máy in qua LAN (\(profile.ip):\(profile.port)) lẫn từ xa (\(vpnHost):\(vpnPort)). "
+                        + "Nếu đang ở ngoài (4G/5G), hãy bật OpenVPN Connect tới mạng nội bộ trước."
                     )
                 }
             }
             throw PrintError.connectFailed(
                 "Không thể kết nối \(profile.ip) (cả LPR:515 và RAW:9100 đều không phản hồi). "
-                + "Hãy kiểm tra máy in đã bật nguồn/cắm USB vào router và iPhone đang cùng Wi-Fi hoặc đã bật OpenVPN."
+                + "Hãy kiểm tra máy in đã bật nguồn/kết nối mạng và iPhone đang cùng Wi-Fi hoặc đã bật OpenVPN."
             )
         }
     }
 
     private static func sendToHostWithProtocolFallback(
         host: String,
+        primaryPort: Int,
         profile: PrinterProfile,
         dataURL: URL,
         dataSize: Int64,
@@ -144,13 +146,13 @@ final class NetworkPrintClient {
         do {
             if profile.protocol == .lpr {
                 try await sendViaLPR(
-                    host: host, port: profile.port, queueName: profile.queueName,
+                    host: host, port: primaryPort, queueName: profile.queueName,
                     dataURL: dataURL, dataSize: dataSize, jobName: jobName,
                     isCancelled: isCancelled, onProgress: onProgress
                 )
             } else {
                 try await sendViaRAW(
-                    host: host, port: profile.port,
+                    host: host, port: primaryPort,
                     dataURL: dataURL, dataSize: dataSize,
                     isCancelled: isCancelled, onProgress: onProgress
                 )
@@ -160,7 +162,7 @@ final class NetworkPrintClient {
             let fallbackIsRaw = (profile.protocol == .lpr)
             let fallbackPort = fallbackIsRaw ? 9100 : 515
             let fallbackName = fallbackIsRaw ? "RAW" : "LPR"
-            onProgress(8, "Cổng \(profile.port) không phản hồi, tự động chuyển sang \(fallbackName):\(fallbackPort)...")
+            onProgress(8, "Cổng \(primaryPort) không phản hồi, tự động chuyển sang \(fallbackName):\(fallbackPort)...")
             if fallbackIsRaw {
                 try await sendViaRAW(
                     host: host, port: fallbackPort,

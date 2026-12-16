@@ -396,7 +396,37 @@ public class PrintJobManager {
                     }
                 };
 
-                if (job.type == PrintJob.TYPE_PDF) {
+                if (job.printerConfig.isHpPdfDirect()) {
+                    if (job.type == PrintJob.TYPE_PDF) {
+                        HpPdfDirectEncoder.encodePdfForHp(
+                                job.sourceFiles.get(0), tempPrn, job.options, job.title, job.cancelFlag, encodeListener);
+                    } else if (job.type == PrintJob.TYPE_MULTI_IMAGE) {
+                        HpPdfDirectEncoder.encodeImageFilesForHp(
+                                job.sourceFiles, tempPrn, job.options, job.title, job.cancelFlag, encodeListener);
+                    } else if (job.type == PrintJob.TYPE_IMAGE) {
+                        Bitmap bmp = CanonG1010RasterEncoder.decodeSampledBitmap(job.sourceFiles.get(0), 2400, 3204);
+                        if (bmp == null) throw new IOException("Không giải mã được ảnh: " + job.title);
+                        try {
+                            HpPdfDirectEncoder.encodeBitmapForHp(bmp, tempPrn, job.options, job.title, job.cancelFlag, encodeListener);
+                        } finally {
+                            bmp.recycle();
+                        }
+                    } else if (job.type == PrintJob.TYPE_TEXT) {
+                        Bitmap textBmp = CanonG1010RasterEncoder.createTextDocumentBitmap(job.textTitle, job.textBody);
+                        try {
+                            HpPdfDirectEncoder.encodeBitmapForHp(textBmp, tempPrn, job.options, job.title, job.cancelFlag, encodeListener);
+                        } finally {
+                            textBmp.recycle();
+                        }
+                    } else {
+                        Bitmap testBmp = CanonG1010RasterEncoder.createTestPageBitmap(job.printerConfig);
+                        try {
+                            HpPdfDirectEncoder.encodeBitmapForHp(testBmp, tempPrn, job.options, job.title, job.cancelFlag, encodeListener);
+                        } finally {
+                            testBmp.recycle();
+                        }
+                    }
+                } else if (job.type == PrintJob.TYPE_PDF) {
                     CanonG1010RasterEncoder.encodePdfToPrn(
                             job.sourceFiles.get(0),
                             tempPrn,

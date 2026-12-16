@@ -91,16 +91,17 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
     // Printers tab
     private TextView mTvScanSubtitle;
-    private Button mBtnScanLan, mBtnTestConnection, mBtnSavePrinter;
+    private Button mBtnScanLan, mBtnAddHpPrinter, mBtnTestConnection, mBtnSavePrinter;
     private ProgressBar mPbLanScan;
     private LinearLayout mContainerDiscoveredPrinters, mContainerSavedPrinters;
-    private EditText mEtPrinterName, mEtRouterIp, mEtVpnIp, mEtPort, mEtQueueName;
+    private EditText mEtPrinterName, mEtRouterIp, mEtVpnIp, mEtVpnPort, mEtPort, mEtQueueName;
+    private CheckBox mCbRemoteEnabled;
     private RadioGroup mRgProtocol;
     private RadioButton mRbLpr, mRbRaw;
 
     // Settings tab
     private RadioGroup mRgPrintMode;
-    private RadioButton mRbModeBw, mRbModeColor, mRbModeRaw;
+    private RadioButton mRbModeBw, mRbModeColor, mRbModeHp, mRbModeRaw;
     private Button mBtnCopiesMinus, mBtnCopiesPlus, mBtnDownloadAndPrint, mBtnSystemPrintSettings;
     private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanVpnGuide;
     private TextView mTvCopiesCount, mTvVpnStatus;
@@ -190,6 +191,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         mTvScanSubtitle = (TextView) findViewById(R.id.tvScanSubtitle);
         mBtnScanLan = (Button) findViewById(R.id.btnScanLan);
+        mBtnAddHpPrinter = (Button) findViewById(R.id.btnAddHpPrinter);
         mPbLanScan = (ProgressBar) findViewById(R.id.pbLanScan);
         mContainerDiscoveredPrinters = (LinearLayout) findViewById(R.id.containerDiscoveredPrinters);
         mContainerSavedPrinters = (LinearLayout) findViewById(R.id.containerSavedPrinters);
@@ -197,6 +199,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mEtPrinterName = (EditText) findViewById(R.id.etPrinterName);
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
         mEtVpnIp = (EditText) findViewById(R.id.etVpnIp);
+        mEtVpnPort = (EditText) findViewById(R.id.etVpnPort);
+        mCbRemoteEnabled = (CheckBox) findViewById(R.id.cbRemoteEnabled);
         mEtPort = (EditText) findViewById(R.id.etPort);
         mEtQueueName = (EditText) findViewById(R.id.etQueueName);
         mRgProtocol = (RadioGroup) findViewById(R.id.rgProtocol);
@@ -208,6 +212,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mRgPrintMode = (RadioGroup) findViewById(R.id.rgPrintMode);
         mRbModeBw = (RadioButton) findViewById(R.id.rbModeBw);
         mRbModeColor = (RadioButton) findViewById(R.id.rbModeColor);
+        mRbModeHp = (RadioButton) findViewById(R.id.rbModeHp);
         mRbModeRaw = (RadioButton) findViewById(R.id.rbModeRaw);
         mBtnCopiesMinus = (Button) findViewById(R.id.btnCopiesMinus);
         mBtnCopiesPlus = (Button) findViewById(R.id.btnCopiesPlus);
@@ -229,6 +234,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mEtPrinterName.setText(mActivePrinter.getName());
         mEtRouterIp.setText(mActivePrinter.getIp());
         mEtVpnIp.setText(mActivePrinter.getRemoteVpnIp());
+        mEtVpnPort.setText(mActivePrinter.getRawRemotePort() > 0 ? String.valueOf(mActivePrinter.getRawRemotePort()) : "");
+        mCbRemoteEnabled.setChecked(mActivePrinter.isRemoteEnabled());
         mEtPort.setText(String.valueOf(mActivePrinter.getPort()));
         mEtQueueName.setText(mActivePrinter.getQueueName());
         if (mActivePrinter.isLpr()) {
@@ -242,6 +249,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         String mode = mActivePrinter.getPrintMode();
         if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mode)) {
             mRbModeColor.setChecked(true);
+        } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mode)) {
+            mRbModeHp.setChecked(true);
         } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
             mRbModeRaw.setChecked(true);
         } else {
@@ -313,10 +322,11 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
                     @Override
                     public void onError(String err2) {
-                        // If LAN IP is unreachable, also probe Padavan OpenVPN IP (e.g. 10.8.0.1)
+                        // If LAN IP is unreachable, also probe per-printer remote IP/Port (OpenVPN / DDNS)
                         if (primary.hasRemoteVpnIp()) {
                             final String vpnIp = primary.getRemoteVpnIp();
-                            PrinterConfig vpnCfg = new PrinterConfig(vpnIp, "", primary.getProtocol(), primary.getPort(), primary.getLprQueue(), primary.getPrintMode());
+                            final int vpnPort = primary.getRemotePort();
+                            PrinterConfig vpnCfg = new PrinterConfig(vpnIp, "", 0, false, primary.getProtocol(), vpnPort, primary.getLprQueue(), primary.getPrintMode());
                             mPrintUtility.testRouterConnection(vpnCfg, new PrintUtility.PrintCallback() {
                                 @Override
                                 public void onStatusUpdate(int progressPercent, String message) {}
@@ -325,7 +335,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                                 public void onSuccess(String message) {
                                     mActivePrinter.setOnline(true);
                                     mViewStatusDot.setBackgroundResource(R.drawable.dot_online);
-                                    mTvHeaderStatus.setText("Online qua OpenVPN (" + vpnIp + ")");
+                                    mTvHeaderStatus.setText("Online qua từ xa (" + vpnIp + ":" + vpnPort + ")");
                                 }
 
                                 @Override
@@ -440,6 +450,13 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             }
         });
 
+        mBtnAddHpPrinter.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showAddHpPrinterByIpDialog();
+            }
+        });
+
         mRgProtocol.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
@@ -528,9 +545,11 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             public void onCheckedChanged(RadioGroup group, int checkedId) {
                 String mode = PrinterConfig.MODE_CANON_G1010_BW;
                 if (checkedId == R.id.rbModeColor) mode = PrinterConfig.MODE_CANON_G1010_COLOR;
+                else if (checkedId == R.id.rbModeHp) mode = PrinterConfig.MODE_HP_PDF_DIRECT;
                 else if (checkedId == R.id.rbModeRaw) mode = PrinterConfig.MODE_RAW_PASSTHROUGH;
                 mActivePrinter.setPrintMode(mode);
                 PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
+                loadActivePrinterToUi();
             }
         });
 
@@ -767,8 +786,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         colColor.addView(makeSectionLabel("Màu:"));
         final Spinner spMode = new Spinner(this);
         spMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Đen trắng", "Màu (CMYK)", "Raw (.prn)"}));
+                new String[]{"Canon Đen trắng", "Canon Màu (CMYK)", "HP LaserJet (PDF/PJL)", "Raw (.prn)"}));
         if (isPrn || PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mActivePrinter.getPrintMode())) {
+            spMode.setSelection(3);
+        } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mActivePrinter.getPrintMode())) {
             spMode.setSelection(2);
         } else if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode())) {
             spMode.setSelection(1);
@@ -930,7 +951,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         PrinterConfig config = chosen.toPrinterConfig();
                         int modePos = spMode.getSelectedItemPosition();
                         if (modePos == 1) config.setPrintMode(PrinterConfig.MODE_CANON_G1010_COLOR);
-                        else if (modePos == 2) config.setPrintMode(PrinterConfig.MODE_RAW_PASSTHROUGH);
+                        else if (modePos == 2) config.setPrintMode(PrinterConfig.MODE_HP_PDF_DIRECT);
+                        else if (modePos == 3) config.setPrintMode(PrinterConfig.MODE_RAW_PASSTHROUGH);
                         else config.setPrintMode(PrinterConfig.MODE_CANON_G1010_BW);
 
                         PrintOptions opts = new PrintOptions();
@@ -1245,8 +1267,110 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         PrinterProfile p = new PrinterProfile(name, ip, proto, port, queue, mActivePrinter.getPrintMode());
         p.setRemoteVpnIp(mEtVpnIp != null ? mEtVpnIp.getText().toString().trim() : PrinterConfig.DEFAULT_VPN_IP);
+        int vpnPort = 0;
+        try {
+            String vpStr = mEtVpnPort != null ? mEtVpnPort.getText().toString().trim() : "";
+            if (!vpStr.isEmpty()) vpnPort = Integer.parseInt(vpStr);
+        } catch (NumberFormatException ignored) {}
+        p.setRemotePort(vpnPort);
+        p.setRemoteEnabled(mCbRemoteEnabled == null || mCbRemoteEnabled.isChecked());
         p.setCopies(mActivePrinter.getCopies());
         return p;
+    }
+
+    private void showAddHpPrinterByIpDialog() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(44, 28, 44, 16);
+        scroll.addView(root);
+
+        TextView tvIntro = new TextView(this);
+        tvIntro.setText("Thêm máy in mạng HP theo địa chỉ IP (hỗ trợ HP LaserJet Pro M402dw và các dòng HP JetDirect RAW 9100 / PDF Direct). Mỗi máy in lưu cấu hình in từ xa riêng.");
+        tvIntro.setTextColor(0xFF475569);
+        tvIntro.setTextSize(12f);
+        tvIntro.setPadding(0, 0, 0, 10);
+        root.addView(tvIntro);
+
+        root.addView(makeSectionLabel("Tên máy in HP:"));
+        final EditText etName = new EditText(this);
+        etName.setText("HP LaserJet Pro M402dw");
+        etName.setSingleLine(true);
+        root.addView(etName);
+
+        root.addView(makeSectionLabel("Địa chỉ IP máy in HP trong LAN:"));
+        final EditText etIp = new EditText(this);
+        etIp.setHint("VD: 192.168.1.50");
+        etIp.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        etIp.setSingleLine(true);
+        root.addView(etIp);
+
+        root.addView(makeSectionLabel("Cổng JetDirect (mặc định 9100):"));
+        final EditText etPort = new EditText(this);
+        etPort.setText("9100");
+        etPort.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etPort.setSingleLine(true);
+        root.addView(etPort);
+
+        final CheckBox cbRemote = new CheckBox(this);
+        cbRemote.setText("Bật in từ xa (OpenVPN / DDNS) riêng cho máy HP này");
+        cbRemote.setChecked(true);
+        cbRemote.setPadding(0, 12, 0, 4);
+        root.addView(cbRemote);
+
+        root.addView(makeSectionLabel("IP / Tên miền từ xa (qua OpenVPN hoặc DDNS):"));
+        final EditText etRemoteIp = new EditText(this);
+        etRemoteIp.setHint("VD: 192.168.1.50 hoặc 10.8.0.x / tenmien.duckdns.org");
+        etRemoteIp.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        etRemoteIp.setSingleLine(true);
+        root.addView(etRemoteIp);
+
+        root.addView(makeSectionLabel("Port từ xa (để trống = dùng cổng 9100):"));
+        final EditText etRemotePort = new EditText(this);
+        etRemotePort.setHint("9100");
+        etRemotePort.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etRemotePort.setSingleLine(true);
+        root.addView(etRemotePort);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Thêm máy in HP theo IP")
+                .setView(scroll)
+                .setPositiveButton("Lưu & Chọn máy HP", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String ip = etIp.getText().toString().trim();
+                        if (ip.isEmpty()) {
+                            Toast.makeText(MyActivity.this, "Vui lòng nhập địa chỉ IP máy in HP", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        String name = etName.getText().toString().trim();
+                        if (name.isEmpty()) name = "HP Printer (" + ip + ")";
+                        int port = parsePositiveInt(etPort.getText().toString(), 9100, 65535);
+                        int rPort = 0;
+                        try {
+                            String rStr = etRemotePort.getText().toString().trim();
+                            if (!rStr.isEmpty()) rPort = Integer.parseInt(rStr);
+                        } catch (NumberFormatException ignored) {}
+
+                        PrinterProfile hp = new PrinterProfile(
+                                name,
+                                ip,
+                                PrinterConfig.PROTOCOL_RAW,
+                                port,
+                                PrinterConfig.DEFAULT_LPR_QUEUE,
+                                PrinterConfig.MODE_HP_PDF_DIRECT
+                        );
+                        hp.setRemoteVpnIp(etRemoteIp.getText().toString().trim());
+                        hp.setRemotePort(rPort);
+                        hp.setRemoteEnabled(cbRemote.isChecked());
+                        PrinterProfile.upsertAndSelect(MyActivity.this, hp);
+                        loadActivePrinterToUi();
+                        checkActivePrinterOnline();
+                        Toast.makeText(MyActivity.this, "Đã thêm & chọn máy in HP: " + name, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     private void startLanDiscovery() {

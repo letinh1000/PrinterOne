@@ -188,6 +188,7 @@ final class PrintJobManager: ObservableObject {
 
             let payloadURL: URL
             let isColor = job.profile.colorMode == .color
+            let isHpDirect = job.profile.colorMode == .hpPdfDirect
 
             switch job.type {
             case .rawPRN(let url):
@@ -195,6 +196,21 @@ final class PrintJobManager: ObservableObject {
             case .pdf(let url):
                 if job.profile.colorMode == .rawPassthrough {
                     payloadURL = url
+                } else if isHpDirect {
+                    try await Task.detached(priority: .userInitiated) {
+                        try HpPdfDirectEncoder.encodePDF(
+                            pdfURL: url, outURL: tempPrn, options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }.value
+                    payloadURL = tempPrn
                 } else {
                     try await Task.detached(priority: .userInitiated) {
                         try CanonG1010RasterEncoder.encodePDF(
@@ -214,52 +230,94 @@ final class PrintJobManager: ObservableObject {
                 }
             case .images(let imgs):
                 try await Task.detached(priority: .userInitiated) {
-                    try CanonG1010RasterEncoder.encodeImages(
-                        images: imgs, outPrnURL: tempPrn, colorMode: isColor,
-                        options: job.options, jobName: job.title,
-                        isCancelled: { job.isCancelled },
-                        onProgress: { pct, msg in
-                            Task { @MainActor in
-                                job.progress = max(2, pct / 2)
-                                job.statusMessage = msg
-                                self.objectWillChange.send()
+                    if isHpDirect {
+                        try HpPdfDirectEncoder.encodeImages(
+                            images: imgs, outURL: tempPrn, options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
                             }
-                        }
-                    )
+                        )
+                    } else {
+                        try CanonG1010RasterEncoder.encodeImages(
+                            images: imgs, outPrnURL: tempPrn, colorMode: isColor,
+                            options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }
                 }.value
                 payloadURL = tempPrn
             case .text(let tTitle, let tBody):
                 let img = CanonG1010RasterEncoder.createTextDocumentImage(title: tTitle, body: tBody)
                 try await Task.detached(priority: .userInitiated) {
-                    try CanonG1010RasterEncoder.encodeImages(
-                        images: [img], outPrnURL: tempPrn, colorMode: isColor,
-                        options: job.options, jobName: job.title,
-                        isCancelled: { job.isCancelled },
-                        onProgress: { pct, msg in
-                            Task { @MainActor in
-                                job.progress = max(2, pct / 2)
-                                job.statusMessage = msg
-                                self.objectWillChange.send()
+                    if isHpDirect {
+                        try HpPdfDirectEncoder.encodeImages(
+                            images: [img], outURL: tempPrn, options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
                             }
-                        }
-                    )
+                        )
+                    } else {
+                        try CanonG1010RasterEncoder.encodeImages(
+                            images: [img], outPrnURL: tempPrn, colorMode: isColor,
+                            options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }
                 }.value
                 payloadURL = tempPrn
             case .testPage:
                 let img = CanonG1010RasterEncoder.createTestPageImage(profile: job.profile)
                 try await Task.detached(priority: .userInitiated) {
-                    try CanonG1010RasterEncoder.encodeImages(
-                        images: [img], outPrnURL: tempPrn, colorMode: isColor,
-                        options: job.options, jobName: job.title,
-                        isCancelled: { job.isCancelled },
-                        onProgress: { pct, msg in
-                            Task { @MainActor in
-                                job.progress = max(2, pct / 2)
-                                job.statusMessage = msg
-                                self.objectWillChange.send()
+                    if isHpDirect {
+                        try HpPdfDirectEncoder.encodeImages(
+                            images: [img], outURL: tempPrn, options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
                             }
-                        }
-                    )
+                        )
+                    } else {
+                        try CanonG1010RasterEncoder.encodeImages(
+                            images: [img], outPrnURL: tempPrn, colorMode: isColor,
+                            options: job.options, jobName: job.title,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }
                 }.value
                 payloadURL = tempPrn
             }

@@ -476,6 +476,17 @@
                             android:textAllCaps="false"
                             android:textStyle="bold"/>
 
+                    <Button
+                            android:id="@+id/btnAddHpPrinter"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="+ Thêm máy in HP theo địa chỉ IP (VD: HP M402dw)"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
                     <ProgressBar
                             android:id="@+id/pbLanScan"
                             style="?android:attr/progressBarStyleHorizontal"
@@ -542,21 +553,68 @@
                             android:inputType="textUri"
                             android:singleLine="true"/>
 
-                    <TextView
+                    <CheckBox
+                            android:id="@+id/cbRemoteEnabled"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="IP qua OpenVPN Padavan (In từ xa 4G/5G, tùy chọn):"
-                            android:textColor="#475569"
-                            android:textSize="12sp"
-                            android:paddingTop="4dp"/>
+                            android:paddingTop="6dp"
+                            android:checked="true"
+                            android:text="Bật in từ xa (OpenVPN / IP từ xa) cho máy in này"
+                            android:textColor="#1E293B"
+                            android:textSize="12sp"/>
 
-                    <EditText
-                            android:id="@+id/etVpnIp"
+                    <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:hint="10.8.0.1"
-                            android:inputType="textUri"
-                            android:singleLine="true"/>
+                            android:orientation="horizontal"
+                            android:paddingTop="2dp">
+
+                        <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="2"
+                                android:orientation="vertical"
+                                android:paddingRight="6dp">
+
+                            <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="IP / Tên miền từ xa (OpenVPN):"
+                                    android:textColor="#475569"
+                                    android:textSize="12sp"/>
+
+                            <EditText
+                                    android:id="@+id/etVpnIp"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:hint="10.8.0.1"
+                                    android:inputType="textUri"
+                                    android:singleLine="true"/>
+                        </LinearLayout>
+
+                        <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingLeft="6dp">
+
+                            <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Port từ xa:"
+                                    android:textColor="#475569"
+                                    android:textSize="12sp"/>
+
+                            <EditText
+                                    android:id="@+id/etVpnPort"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:hint="Tự động"
+                                    android:inputType="number"
+                                    android:singleLine="true"/>
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <RadioGroup
                             android:id="@+id/rgProtocol"
@@ -742,6 +800,12 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="Canon G1010 - In màu (CMYK)"/>
+
+                        <RadioButton
+                                android:id="@+id/rbModeHp"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="HP LaserJet / IP Printer (M402dw - PDF Direct / PJL)"/>
 
                         <RadioButton
                                 android:id="@+id/rbModeRaw"

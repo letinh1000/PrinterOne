@@ -64,27 +64,29 @@ public class LprPrintClient {
 
         String host = config.getRouterIp();
         try {
-            sendToHostWithProtocolFallback(host, config, dataFile, jobName, cancelFlag, listener);
+            sendToHostWithProtocolFallback(host, config.getPort(), config, dataFile, jobName, cancelFlag, listener);
             return;
         } catch (CanonG1010RasterEncoder.CancelledException ce) {
             throw ce;
         } catch (IOException primaryErr) {
-            // If LAN IP is unreachable and a Padavan OpenVPN IP (e.g. 10.8.0.1) is configured, try it automatically!
+            // If LAN IP is unreachable and per-printer remote VPN/DDNS IP is enabled, try it automatically!
             if (isConnectFailure(primaryErr) && config.hasRemoteVpnIp()) {
                 String vpnHost = config.getRemoteVpnIp();
-                notifyProgress(listener, 6, "LAN " + host + " không phản hồi, thử in từ xa qua OpenVPN (" + vpnHost + ")...");
+                int vpnPort = config.getRemotePort();
+                notifyProgress(listener, 6, "LAN " + host + " không phản hồi, thử in từ xa qua " + vpnHost + ":" + vpnPort + "...");
                 try {
-                    sendToHostWithProtocolFallback(vpnHost, config, dataFile, jobName, cancelFlag, listener);
+                    sendToHostWithProtocolFallback(vpnHost, vpnPort, config, dataFile, jobName, cancelFlag, listener);
                     return;
                 } catch (CanonG1010RasterEncoder.CancelledException ce) {
                     throw ce;
                 } catch (IOException vpnErr) {
                     if (isConnectFailure(vpnErr)) {
                         throw new IOException(
-                                "Không thể kết nối máy in qua LAN (" + host + ") lẫn OpenVPN (" + vpnHost + ").\n"
+                                "Không thể kết nối máy in qua LAN (" + host + ":" + config.getPort()
+                                        + ") lẫn từ xa (" + vpnHost + ":" + vpnPort + ").\n"
                                         + "Hãy kiểm tra: (1) Nếu ở nhà: cùng Wi-Fi với " + host + ", "
-                                        + "(2) Nếu in từ xa qua 4G/5G: đã bật OpenVPN Connect tới router Padavan chưa, "
-                                        + "(3) Máy in đã bật nguồn & cắm USB vào router chưa."
+                                        + "(2) Nếu in từ xa qua 4G/5G: đã bật OpenVPN Connect tới mạng nội bộ chưa, "
+                                        + "(3) Máy in đã bật nguồn & kết nối mạng chưa."
                         );
                     }
                     throw vpnErr;
@@ -94,10 +96,9 @@ public class LprPrintClient {
         }
     }
 
-    private static void sendToHostWithProtocolFallback(String host, PrinterConfig config, File dataFile,
+    private static void sendToHostWithProtocolFallback(String host, int primaryPort, PrinterConfig config, File dataFile,
                                                        String jobName, AtomicBoolean cancelFlag,
                                                        ProgressListener listener) throws IOException {
-        int primaryPort = config.getPort();
         boolean primaryIsLpr = config.isLpr();
 
         IOException lastError = null;

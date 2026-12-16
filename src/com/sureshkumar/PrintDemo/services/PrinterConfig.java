@@ -15,6 +15,7 @@ public class PrinterConfig {
 
     public static final String MODE_CANON_G1010_BW = "CANON_G1010_BW";
     public static final String MODE_CANON_G1010_COLOR = "CANON_G1010_COLOR";
+    public static final String MODE_HP_PDF_DIRECT = "HP_PDF_DIRECT";
     public static final String MODE_RAW_PASSTHROUGH = "RAW_PASSTHROUGH";
 
     public static final String DEFAULT_ROUTER_IP = "192.168.11.10";
@@ -25,6 +26,8 @@ public class PrinterConfig {
 
     private static final String KEY_ROUTER_IP = "asus_router_ip";
     private static final String KEY_VPN_IP = "asus_router_vpn_ip";
+    private static final String KEY_VPN_PORT = "asus_router_vpn_port";
+    private static final String KEY_VPN_ENABLED = "asus_router_vpn_enabled";
     private static final String KEY_PROTOCOL = "asus_printer_protocol";
     private static final String KEY_PORT = "asus_printer_port";
     private static final String KEY_LPR_QUEUE = "asus_lpr_queue";
@@ -32,6 +35,8 @@ public class PrinterConfig {
 
     private String routerIp;
     private String remoteVpnIp;
+    private int remotePort; // 0 = same as local port
+    private boolean remoteEnabled;
     private String protocol;
     private int port;
     private String lprQueue;
@@ -40,6 +45,8 @@ public class PrinterConfig {
     public PrinterConfig() {
         this.routerIp = DEFAULT_ROUTER_IP;
         this.remoteVpnIp = DEFAULT_VPN_IP;
+        this.remotePort = 0;
+        this.remoteEnabled = true;
         this.protocol = PROTOCOL_LPR;
         this.port = DEFAULT_LPR_PORT;
         this.lprQueue = DEFAULT_LPR_QUEUE;
@@ -47,12 +54,19 @@ public class PrinterConfig {
     }
 
     public PrinterConfig(String routerIp, String protocol, int port, String lprQueue, String printMode) {
-        this(routerIp, DEFAULT_VPN_IP, protocol, port, lprQueue, printMode);
+        this(routerIp, DEFAULT_VPN_IP, 0, true, protocol, port, lprQueue, printMode);
     }
 
     public PrinterConfig(String routerIp, String remoteVpnIp, String protocol, int port, String lprQueue, String printMode) {
+        this(routerIp, remoteVpnIp, 0, remoteVpnIp != null && !remoteVpnIp.trim().isEmpty(), protocol, port, lprQueue, printMode);
+    }
+
+    public PrinterConfig(String routerIp, String remoteVpnIp, int remotePort, boolean remoteEnabled,
+                         String protocol, int port, String lprQueue, String printMode) {
         this.routerIp = (routerIp != null && !routerIp.trim().isEmpty()) ? routerIp.trim() : DEFAULT_ROUTER_IP;
         this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
+        this.remotePort = Math.max(0, remotePort);
+        this.remoteEnabled = remoteEnabled;
         this.protocol = PROTOCOL_RAW.equalsIgnoreCase(protocol) ? PROTOCOL_RAW : PROTOCOL_LPR;
         this.port = port > 0 ? port : (PROTOCOL_RAW.equals(this.protocol) ? DEFAULT_RAW_PORT : DEFAULT_LPR_PORT);
         this.lprQueue = (lprQueue != null && !lprQueue.trim().isEmpty()) ? lprQueue.trim() : DEFAULT_LPR_QUEUE;
@@ -75,8 +89,31 @@ public class PrinterConfig {
         this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
     }
 
+    public int getRemotePort() {
+        return remotePort > 0 ? remotePort : port;
+    }
+
+    public int getRawRemotePort() {
+        return remotePort;
+    }
+
+    public void setRemotePort(int remotePort) {
+        this.remotePort = Math.max(0, remotePort);
+    }
+
+    public boolean isRemoteEnabled() {
+        return remoteEnabled;
+    }
+
+    public void setRemoteEnabled(boolean remoteEnabled) {
+        this.remoteEnabled = remoteEnabled;
+    }
+
     public boolean hasRemoteVpnIp() {
-        return remoteVpnIp != null && !remoteVpnIp.trim().isEmpty() && !remoteVpnIp.trim().equals(routerIp);
+        if (!remoteEnabled) return false;
+        String vpn = getRemoteVpnIp();
+        if (vpn.isEmpty()) return false;
+        return !vpn.equals(routerIp) || (remotePort > 0 && remotePort != port);
     }
 
     public String getProtocol() {
@@ -119,6 +156,10 @@ public class PrinterConfig {
         return MODE_CANON_G1010_COLOR.equalsIgnoreCase(printMode);
     }
 
+    public boolean isHpPdfDirect() {
+        return MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode);
+    }
+
     public boolean isRawPassthrough() {
         return MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode);
     }
@@ -128,6 +169,8 @@ public class PrinterConfig {
         prefs.edit()
                 .putString(KEY_ROUTER_IP, routerIp)
                 .putString(KEY_VPN_IP, getRemoteVpnIp())
+                .putInt(KEY_VPN_PORT, remotePort)
+                .putBoolean(KEY_VPN_ENABLED, remoteEnabled)
                 .putString(KEY_PROTOCOL, protocol)
                 .putInt(KEY_PORT, port)
                 .putString(KEY_LPR_QUEUE, lprQueue)
@@ -139,11 +182,13 @@ public class PrinterConfig {
         SharedPreferences prefs = context.getSharedPreferences(Constants.DEMO_PREFERENCES, Context.MODE_PRIVATE);
         String ip = prefs.getString(KEY_ROUTER_IP, DEFAULT_ROUTER_IP);
         String vpnIp = prefs.getString(KEY_VPN_IP, DEFAULT_VPN_IP);
+        int vpnPort = prefs.getInt(KEY_VPN_PORT, 0);
+        boolean vpnEnabled = prefs.getBoolean(KEY_VPN_ENABLED, true);
         String proto = prefs.getString(KEY_PROTOCOL, PROTOCOL_LPR);
         int defaultPort = PROTOCOL_RAW.equalsIgnoreCase(proto) ? DEFAULT_RAW_PORT : DEFAULT_LPR_PORT;
         int port = prefs.getInt(KEY_PORT, defaultPort);
         String queue = prefs.getString(KEY_LPR_QUEUE, DEFAULT_LPR_QUEUE);
         String mode = prefs.getString(KEY_PRINT_MODE, MODE_CANON_G1010_BW);
-        return new PrinterConfig(ip, vpnIp, proto, port, queue, mode);
+        return new PrinterConfig(ip, vpnIp, vpnPort, vpnEnabled, proto, port, queue, mode);
     }
 }

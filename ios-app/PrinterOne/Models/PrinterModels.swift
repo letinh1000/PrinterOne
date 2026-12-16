@@ -11,12 +11,14 @@ enum PrinterProtocol: String, Codable, CaseIterable, Identifiable {
 enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
     case bw = "CANON_G1010_BW"
     case color = "CANON_G1010_COLOR"
+    case hpPdfDirect = "HP_PDF_DIRECT"
     case rawPassthrough = "RAW_PASSTHROUGH"
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .bw: return "Đen trắng (Tốc độ cao)"
-        case .color: return "In màu (CMYK)"
+        case .bw: return "Canon Đen trắng (Tốc độ cao)"
+        case .color: return "Canon In màu (CMYK)"
+        case .hpPdfDirect: return "HP LaserJet / IP (M402dw - PDF/PJL)"
         case .rawPassthrough: return "Raw Pass-through (.prn)"
         }
     }
@@ -97,6 +99,8 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
     var name: String
     var ip: String
     var remoteVpnIp: String = "10.8.0.1"
+    var remotePort: Int = 0 // 0 = same as local port
+    var remoteEnabled: Bool = true
     var `protocol`: PrinterProtocol
     var port: Int
     var queueName: String
@@ -104,7 +108,7 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
     var copies: Int = 1
 
     enum CodingKeys: String, CodingKey {
-        case id, name, ip, remoteVpnIp, `protocol`, port, queueName, colorMode, copies
+        case id, name, ip, remoteVpnIp, remotePort, remoteEnabled, `protocol`, port, queueName, colorMode, copies
     }
 
     init(
@@ -112,6 +116,8 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         name: String,
         ip: String,
         remoteVpnIp: String = "10.8.0.1",
+        remotePort: Int = 0,
+        remoteEnabled: Bool = true,
         protocol: PrinterProtocol,
         port: Int,
         queueName: String,
@@ -122,6 +128,8 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         self.name = name
         self.ip = ip
         self.remoteVpnIp = remoteVpnIp
+        self.remotePort = max(0, remotePort)
+        self.remoteEnabled = remoteEnabled
         self.protocol = `protocol`
         self.port = port
         self.queueName = queueName
@@ -135,6 +143,8 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         name = try c.decode(String.self, forKey: .name)
         ip = try c.decode(String.self, forKey: .ip)
         remoteVpnIp = try c.decodeIfPresent(String.self, forKey: .remoteVpnIp) ?? "10.8.0.1"
+        remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort) ?? 0
+        remoteEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? !remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         `protocol` = try c.decode(PrinterProtocol.self, forKey: .protocol)
         port = try c.decode(Int.self, forKey: .port)
         queueName = try c.decode(String.self, forKey: .queueName)
@@ -142,17 +152,24 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         copies = try c.decodeIfPresent(Int.self, forKey: .copies) ?? 1
     }
 
+    var effectiveRemotePort: Int {
+        remotePort > 0 ? remotePort : port
+    }
+
     var hasDistinctVpnIp: Bool {
+        guard remoteEnabled else { return false }
         let trimmed = remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed != ip.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return trimmed != ip.trimmingCharacters(in: .whitespacesAndNewlines) || (remotePort > 0 && remotePort != port)
     }
 
     var subtitle: String {
-        let base = (`protocol` == .lpr)
-            ? "\(ip):\(port) • LPR (\(queueName))"
-            : "\(ip):\(port) • RAW TCP/IP"
+        let driverTag = (colorMode == .hpPdfDirect)
+            ? "HP PDF/PJL"
+            : ((`protocol` == .lpr) ? "LPR (\(queueName))" : "RAW TCP/IP")
+        let base = "\(ip):\(port) • \(driverTag)"
         if hasDistinctVpnIp {
-            return "\(base) • VPN: \(remoteVpnIp)"
+            return "\(base) • Từ xa: \(remoteVpnIp):\(effectiveRemotePort)"
         }
         return base
     }

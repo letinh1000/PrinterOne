@@ -19,8 +19,10 @@ public class PrinterProfile {
     private String id;
     private String name;
     private String ip;
-    private String remoteVpnIp; // Optional OpenVPN Padavan IP (e.g., 10.8.0.1) for remote printing
-    private String protocol;   // LPR or RAW
+    private String remoteVpnIp;   // Per-printer remote IP / DDNS (OpenVPN Padavan or remote host)
+    private int remotePort;       // Per-printer remote port (0 = same as local port)
+    private Boolean remoteEnabled; // Per-printer toggle (null defaults to true if remoteVpnIp is set)
+    private String protocol;      // LPR or RAW
     private int port;          // 515 or 9100
     private String queueName;  // LPRServer (for ASUS routers)
     private String printMode;  // CANON_G1010_BW, CANON_G1010_COLOR, RAW_PASSTHROUGH
@@ -73,6 +75,28 @@ public class PrinterProfile {
         this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
     }
 
+    public int getRemotePort() {
+        return remotePort > 0 ? remotePort : port;
+    }
+    public int getRawRemotePort() {
+        return remotePort;
+    }
+    public void setRemotePort(int remotePort) {
+        this.remotePort = Math.max(0, remotePort);
+    }
+
+    public boolean isRemoteEnabled() {
+        if (remoteEnabled != null) return remoteEnabled.booleanValue();
+        return !getRemoteVpnIp().isEmpty();
+    }
+    public void setRemoteEnabled(boolean enabled) {
+        this.remoteEnabled = enabled;
+    }
+
+    public boolean isHpPrinter() {
+        return PrinterConfig.MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode);
+    }
+
     public String getProtocol() { return protocol; }
     public void setProtocol(String protocol) { this.protocol = protocol; }
 
@@ -96,16 +120,15 @@ public class PrinterProfile {
     }
 
     public PrinterConfig toPrinterConfig() {
-        return new PrinterConfig(ip, getRemoteVpnIp(), protocol, port, queueName, printMode);
+        return new PrinterConfig(ip, getRemoteVpnIp(), remotePort, isRemoteEnabled(), protocol, port, queueName, printMode);
     }
 
     public String getSubtitle() {
-        String base = isLpr()
-                ? (ip + ":" + port + " • LPR (" + queueName + ")")
-                : (ip + ":" + port + " • RAW TCP/IP");
+        String driverTag = isHpPrinter() ? "HP PDF/PJL" : (isLpr() ? ("LPR (" + queueName + ")") : "RAW TCP/IP");
+        String base = ip + ":" + port + " • " + driverTag;
         String vpn = getRemoteVpnIp();
-        if (!vpn.isEmpty() && !vpn.equals(ip)) {
-            return base + " • VPN: " + vpn;
+        if (isRemoteEnabled() && !vpn.isEmpty() && (!vpn.equals(ip) || (remotePort > 0 && remotePort != port))) {
+            return base + " • Từ xa: " + vpn + ":" + getRemotePort();
         }
         return base;
     }

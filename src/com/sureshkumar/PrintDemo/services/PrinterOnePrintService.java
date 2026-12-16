@@ -120,11 +120,13 @@ public class PrinterOnePrintService extends PrintService {
 
         PrintAttributes attrs = info.getAttributes();
         if (attrs != null) {
-            int colorMode = attrs.getColorMode();
-            if (colorMode == PrintAttributes.COLOR_MODE_COLOR) {
-                config.setPrintMode(PrinterConfig.MODE_CANON_G1010_COLOR);
-            } else if (colorMode == PrintAttributes.COLOR_MODE_MONOCHROME) {
-                config.setPrintMode(PrinterConfig.MODE_CANON_G1010_BW);
+            if (!config.isHpPdfDirect() && !config.isRawPassthrough()) {
+                int colorMode = attrs.getColorMode();
+                if (colorMode == PrintAttributes.COLOR_MODE_COLOR) {
+                    config.setPrintMode(PrinterConfig.MODE_CANON_G1010_COLOR);
+                } else if (colorMode == PrintAttributes.COLOR_MODE_MONOCHROME) {
+                    config.setPrintMode(PrinterConfig.MODE_CANON_G1010_BW);
+                }
             }
             PrintAttributes.MediaSize media = attrs.getMediaSize();
             if (media != null) {
