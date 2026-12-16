@@ -152,15 +152,47 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         copies = try c.decodeIfPresent(Int.self, forKey: .copies) ?? 1
     }
 
+    /// Strips tcp://, http://, https:// and path, splitting optional :port from Ngrok TCP URLs.
+    var resolvedRemoteHost: String {
+        let cleaned = Self.stripSchemeAndPath(remoteVpnIp)
+        guard !cleaned.isEmpty else { return "" }
+        if let colon = cleaned.lastIndex(of: ":") {
+            let portStr = String(cleaned[cleaned.index(after: colon)...])
+            if !portStr.isEmpty, Int(portStr) != nil {
+                return String(cleaned[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return cleaned
+    }
+
     var effectiveRemotePort: Int {
-        remotePort > 0 ? remotePort : port
+        if remotePort > 0 { return remotePort }
+        let cleaned = Self.stripSchemeAndPath(remoteVpnIp)
+        if let colon = cleaned.lastIndex(of: ":") {
+            let portStr = String(cleaned[cleaned.index(after: colon)...])
+            if let parsed = Int(portStr), parsed > 0, parsed <= 65535 {
+                return parsed
+            }
+        }
+        return port
+    }
+
+    private static func stripSchemeAndPath(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = s.range(of: "://") {
+            s = String(s[range.upperBound...])
+        }
+        if let slash = s.firstIndex(of: "/") {
+            s = String(s[..<slash])
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var hasDistinctVpnIp: Bool {
         guard remoteEnabled else { return false }
-        let trimmed = remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        return trimmed != ip.trimmingCharacters(in: .whitespacesAndNewlines) || (remotePort > 0 && remotePort != port)
+        let host = resolvedRemoteHost
+        guard !host.isEmpty else { return false }
+        return host != ip.trimmingCharacters(in: .whitespacesAndNewlines) || effectiveRemotePort != port
     }
 
     var subtitle: String {
@@ -169,7 +201,7 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
             : ((`protocol` == .lpr) ? "LPR (\(queueName))" : "RAW TCP/IP")
         let base = "\(ip):\(port) • \(driverTag)"
         if hasDistinctVpnIp {
-            return "\(base) • Từ xa: \(remoteVpnIp):\(effectiveRemotePort)"
+            return "\(base) • Từ xa: \(resolvedRemoteHost):\(effectiveRemotePort)"
         }
         return base
     }

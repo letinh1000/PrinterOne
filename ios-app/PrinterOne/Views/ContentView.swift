@@ -29,6 +29,7 @@ struct ContentView: View {
     @State private var showQueueSheet = false
     @State private var showQuickNoteSheet = false
     @State private var showPadavanVpnGuide = false
+    @State private var showPadavanNgrokGuide = false
     @State private var showAddHpSheet = false
 
     // Add HP Printer by IP Sheet
@@ -128,6 +129,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showPadavanVpnGuide) {
             padavanVpnGuideSheet
+        }
+        .sheet(isPresented: $showPadavanNgrokGuide) {
+            padavanNgrokGuideSheet
         }
         .sheet(isPresented: $showAddHpSheet) {
             addHpPrinterSheet
@@ -386,12 +390,12 @@ struct ContentView: View {
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
 
-            Toggle("Bật in từ xa (OpenVPN / DDNS) cho máy này", isOn: $formRemoteEnabled)
+            Toggle("Bật in từ xa (Ngrok TCP / OpenVPN) cho máy này", isOn: $formRemoteEnabled)
                 .font(.caption)
 
             if formRemoteEnabled {
                 HStack {
-                    TextField("IP / DDNS từ xa (VD: 10.8.0.1)", text: $formVpnIp)
+                    TextField("Ngrok tcp://host:port hoặc 10.8.0.1", text: $formVpnIp)
                         .keyboardType(.numbersAndPunctuation)
                         .textFieldStyle(.roundedBorder)
                     TextField("Port", text: $formVpnPort)
@@ -538,17 +542,21 @@ struct ContentView: View {
                 ), in: 1...20)
             }
 
-            Section("In từ xa qua OpenVPN Server (Padavan)") {
+            Section("In từ xa qua Internet (Ngrok TCP & OpenVPN Padavan)") {
                 Text(vpnStatusText)
                     .font(.caption)
                     .foregroundColor(NetworkPrintClient.activeVpnInterfaceSummary() != nil ? .green : .secondary)
 
-                Button("Mở ứng dụng OpenVPN Connect") {
-                    openOpenVpnApp()
+                Button("Kiểm tra kết nối từ xa (Ngrok / OpenVPN)") {
+                    testVpnPrinterConnection()
                 }
 
-                Button("Kiểm tra kết nối máy in qua OpenVPN") {
-                    testVpnPrinterConnection()
+                Button("Hướng dẫn Ngrok TCP trên Padavan (Không cần VPN)") {
+                    showPadavanNgrokGuide = true
+                }
+
+                Button("Mở ứng dụng OpenVPN Connect") {
+                    openOpenVpnApp()
                 }
 
                 Button("Hướng dẫn bật OpenVPN Server trên Padavan") {
@@ -663,6 +671,28 @@ struct ContentView: View {
         }
     }
 
+    private var padavanNgrokGuideSheet: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("In qua Internet bằng Ngrok TCP trên Padavan (Không cần IP tĩnh, không cần VPN)")
+                        .font(.headline)
+                    Text("1. Mở trang cấu hình Ngrok trên router Padavan:\nhttp://192.168.11.10/Advanced_Extensions_ngrok.asp\n(Extended functionality → Intranet Penetration → Ngrok)\n\n2. Bật 'Enable Ngrok NAT traversal', nhập Server address (VD: server.ngrok.cc), Server port (4443) và Server Token.\n\n3. Bật 'TCP port forwarding mapping':\n• Canon G1010 gắn USB router: trỏ 127.0.0.1:9100 (RAW) hoặc 515 (LPR).\n• HP M402dw trong mạng LAN: tạo đường hầm TCP trỏ <IP máy HP>:9100.\n• Bấm Apply.\n\n4. Vào PrinterOne → Tab Add/Switch → bật 'In từ xa' cho từng máy → dán thẳng địa chỉ Ngrok TCP (VD: tcp://0.tcp.ap.ngrok.io:14523 hoặc server.ngrok.cc:12345). PrinterOne sẽ tự tách Host & Port và tự chuyển sang Ngrok khi bạn ở ngoài mạng Wi-Fi nhà!")
+                        .font(.subheadline)
+                        .foregroundColor(.primary)
+                }
+                .padding(18)
+            }
+            .navigationTitle("Hướng dẫn Ngrok TCP Padavan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đóng") { showPadavanNgrokGuide = false }
+                }
+            }
+        }
+    }
+
     private var padavanVpnGuideSheet: some View {
         NavigationView {
             ScrollView {
@@ -709,22 +739,28 @@ struct ContentView: View {
     private func testVpnPrinterConnection() {
         refreshVpnStatus()
         let active = printerStore.activePrinter
-        let vpnIp = active.remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
-        let targetIp = vpnIp.isEmpty ? "10.8.0.1" : vpnIp
+        let resolvedHost = active.resolvedRemoteHost
+        let targetIp = resolvedHost.isEmpty ? "10.8.0.1" : resolvedHost
+        let targetPort = active.effectiveRemotePort
         Task {
-            let okPrimary = await NetworkPrintClient.testConnection(host: targetIp, port: active.port, timeout: 4.0)
+            let okPrimary = await NetworkPrintClient.testConnection(host: targetIp, port: targetPort, timeout: 5.0)
             if okPrimary {
-                alertMessage = "In từ xa OpenVPN sẵn sàng! Kết nối thành công tới \(targetIp):\(active.port)."
+                alertMessage = "In từ xa sẵn sàng! Kết nối thành công tới \(targetIp):\(targetPort)."
                 printerStore.checkActivePrinterOnline()
+                return
+            }
+            let isStdPort = (targetPort == 515 || targetPort == 9100)
+            if !isStdPort {
+                alertMessage = "Chưa kết nối được \(targetIp):\(targetPort). Kiểm tra đường hầm Ngrok TCP trên Padavan!"
                 return
             }
             let altPort = active.protocol == .lpr ? 9100 : 515
             let okAlt = await NetworkPrintClient.testConnection(host: targetIp, port: altPort, timeout: 4.0)
             if okAlt {
-                alertMessage = "In từ xa OpenVPN sẵn sàng qua cổng \(altPort) (\(targetIp))!"
+                alertMessage = "In từ xa sẵn sàng qua cổng \(altPort) (\(targetIp))!"
                 printerStore.checkActivePrinterOnline()
             } else {
-                alertMessage = "Chưa kết nối được \(targetIp). Hãy bật OpenVPN Connect tới router Padavan trước!"
+                alertMessage = "Chưa kết nối được \(targetIp). Kiểm tra Ngrok TCP hoặc bật OpenVPN Connect!"
             }
         }
     }

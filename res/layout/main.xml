@@ -559,7 +559,7 @@
                             android:layout_height="wrap_content"
                             android:paddingTop="6dp"
                             android:checked="true"
-                            android:text="Bật in từ xa (OpenVPN / IP từ xa) cho máy in này"
+                            android:text="Bật in từ xa qua Internet (Ngrok TCP / OpenVPN) cho máy này"
                             android:textColor="#1E293B"
                             android:textSize="12sp"/>
 
@@ -579,7 +579,7 @@
                             <TextView
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="IP / Tên miền từ xa (OpenVPN):"
+                                    android:text="Ngrok TCP / IP OpenVPN (dán tcp://host:port):"
                                     android:textColor="#475569"
                                     android:textSize="12sp"/>
 
@@ -587,7 +587,7 @@
                                     android:id="@+id/etVpnIp"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:hint="10.8.0.1"
+                                    android:hint="VD: server.ngrok.cc:12345 hoặc 10.8.0.1"
                                     android:inputType="textUri"
                                     android:singleLine="true"/>
                         </LinearLayout>
@@ -873,7 +873,7 @@
                     <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="In từ xa qua OpenVPN Server (Padavan)"
+                            android:text="In từ xa qua Internet (Ngrok TCP &amp; OpenVPN Padavan)"
                             android:textColor="#1E293B"
                             android:textSize="15sp"
                             android:textStyle="bold"/>
@@ -884,7 +884,7 @@
                             android:layout_height="wrap_content"
                             android:paddingTop="4dp"
                             android:paddingBottom="10dp"
-                            android:text="Chưa bật OpenVPN (Bật OpenVPN Connect khi in qua 4G/5G)"
+                            android:text="Hỗ trợ Ngrok TCP (không cần VPN) và OpenVPN Server trên Padavan"
                             android:textColor="#64748B"
                             android:textSize="12sp"/>
 
@@ -912,17 +912,28 @@
                                 android:layout_weight="1"
                                 android:layout_marginLeft="6dp"
                                 android:background="@drawable/bg_btn_outline"
-                                android:text="Kiểm tra VPN"
+                                android:text="Kiểm tra từ xa"
                                 android:textColor="#1A73E8"
                                 android:textAllCaps="false"
                                 android:textStyle="bold"/>
                     </LinearLayout>
 
                     <Button
-                            android:id="@+id/btnPadavanVpnGuide"
+                            android:id="@+id/btnPadavanNgrokGuide"
                             android:layout_width="match_parent"
                             android:layout_height="40dp"
                             android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Hướng dẫn Ngrok TCP trên Padavan (Không cần VPN)"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <Button
+                            android:id="@+id/btnPadavanVpnGuide"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="6dp"
                             android:background="@drawable/bg_btn_outline"
                             android:text="Hướng dẫn bật OpenVPN Server trên Padavan"
                             android:textColor="#1A73E8"

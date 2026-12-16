@@ -103,7 +103,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private RadioGroup mRgPrintMode;
     private RadioButton mRbModeBw, mRbModeColor, mRbModeHp, mRbModeRaw;
     private Button mBtnCopiesMinus, mBtnCopiesPlus, mBtnDownloadAndPrint, mBtnSystemPrintSettings;
-    private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanVpnGuide;
+    private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanNgrokGuide, mBtnPadavanVpnGuide;
     private TextView mTvCopiesCount, mTvVpnStatus;
 
     // State & Services
@@ -220,6 +220,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
         mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
         mBtnTestVpnPrinter = (Button) findViewById(R.id.btnTestVpnPrinter);
+        mBtnPadavanNgrokGuide = (Button) findViewById(R.id.btnPadavanNgrokGuide);
         mBtnPadavanVpnGuide = (Button) findViewById(R.id.btnPadavanVpnGuide);
         mBtnDownloadAndPrint = (Button) findViewById(R.id.btnDownloadAndPrint);
         mBtnSystemPrintSettings = (Button) findViewById(R.id.btnSystemPrintSettings);
@@ -322,9 +323,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
                     @Override
                     public void onError(String err2) {
-                        // If LAN IP is unreachable, also probe per-printer remote IP/Port (OpenVPN / DDNS)
+                        // If LAN IP is unreachable, also probe per-printer remote endpoint (Ngrok TCP / OpenVPN / DDNS)
                         if (primary.hasRemoteVpnIp()) {
-                            final String vpnIp = primary.getRemoteVpnIp();
+                            final String vpnIp = primary.getResolvedRemoteHost();
                             final int vpnPort = primary.getRemotePort();
                             PrinterConfig vpnCfg = new PrinterConfig(vpnIp, "", 0, false, primary.getProtocol(), vpnPort, primary.getLprQueue(), primary.getPrintMode());
                             mPrintUtility.testRouterConnection(vpnCfg, new PrintUtility.PrintCallback() {
@@ -335,7 +336,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                                 public void onSuccess(String message) {
                                     mActivePrinter.setOnline(true);
                                     mViewStatusDot.setBackgroundResource(R.drawable.dot_online);
-                                    mTvHeaderStatus.setText("Online qua từ xa (" + vpnIp + ":" + vpnPort + ")");
+                                    mTvHeaderStatus.setText("Online từ xa (" + vpnIp + ":" + vpnPort + ")");
                                 }
 
                                 @Override
@@ -582,40 +583,60 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             @Override
             public void onClick(View v) {
                 refreshVpnStatusUi();
-                final String vpnIp = mActivePrinter.getRemoteVpnIp().isEmpty()
-                        ? VpnHelper.DEFAULT_PADAVAN_VPN_IP : mActivePrinter.getRemoteVpnIp();
-                Toast.makeText(MyActivity.this, "Đang kiểm tra máy in qua OpenVPN (" + vpnIp + ")...", Toast.LENGTH_SHORT).show();
-                PrinterConfig vpnCfg = new PrinterConfig(vpnIp, "", mActivePrinter.getProtocol(), mActivePrinter.getPort(),
+                final PrinterConfig activeCfg = mActivePrinter.toPrinterConfig();
+                final String remoteHost = activeCfg.getResolvedRemoteHost().isEmpty()
+                        ? VpnHelper.DEFAULT_PADAVAN_VPN_IP : activeCfg.getResolvedRemoteHost();
+                final int remotePort = activeCfg.getRemotePort();
+                Toast.makeText(MyActivity.this, "Đang kiểm tra in từ xa " + remoteHost + ":" + remotePort + "...", Toast.LENGTH_SHORT).show();
+                PrinterConfig vpnCfg = new PrinterConfig(remoteHost, "", 0, false, mActivePrinter.getProtocol(), remotePort,
                         mActivePrinter.getQueueName(), mActivePrinter.getPrintMode());
                 mPrintUtility.testRouterConnection(vpnCfg, new PrintUtility.PrintCallback() {
                     @Override public void onStatusUpdate(int progressPercent, String message) {}
                     @Override
                     public void onSuccess(String message) {
-                        Toast.makeText(MyActivity.this, "In từ xa OpenVPN sẵn sàng! (" + vpnIp + ":" + mActivePrinter.getPort() + ")", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MyActivity.this, "In từ xa sẵn sàng! (" + remoteHost + ":" + remotePort + ")", Toast.LENGTH_LONG).show();
                         checkActivePrinterOnline();
                     }
                     @Override
                     public void onError(String errorMessage) {
+                        boolean isStdPort = (remotePort == PrinterConfig.DEFAULT_LPR_PORT || remotePort == PrinterConfig.DEFAULT_RAW_PORT);
+                        if (!isStdPort) {
+                            Toast.makeText(MyActivity.this,
+                                    "Chưa kết nối được " + remoteHost + ":" + remotePort + ". Kiểm tra Ngrok TCP / Firewall trên Padavan!",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
                         int altPort = mActivePrinter.isLpr() ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
                         String altProto = mActivePrinter.isLpr() ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
-                        PrinterConfig altVpn = new PrinterConfig(vpnIp, "", altProto, altPort,
+                        PrinterConfig altVpn = new PrinterConfig(remoteHost, "", 0, false, altProto, altPort,
                                 mActivePrinter.getQueueName(), mActivePrinter.getPrintMode());
                         mPrintUtility.testRouterConnection(altVpn, new PrintUtility.PrintCallback() {
                             @Override public void onStatusUpdate(int progressPercent, String message) {}
                             @Override
                             public void onSuccess(String message) {
-                                Toast.makeText(MyActivity.this, "OpenVPN OK qua " + altProto + ":" + altPort + " (" + vpnIp + ")!", Toast.LENGTH_LONG).show();
+                                Toast.makeText(MyActivity.this, "In từ xa OK qua " + altProto + ":" + altPort + " (" + remoteHost + ")!", Toast.LENGTH_LONG).show();
                                 checkActivePrinterOnline();
                             }
                             @Override
                             public void onError(String err2) {
                                 Toast.makeText(MyActivity.this,
-                                        "Chưa kết nối được " + vpnIp + ". Hãy bật OpenVPN Connect tới Padavan trước!",
+                                        "Chưa kết nối được " + remoteHost + ". Kiểm tra Ngrok TCP hoặc bật OpenVPN Connect!",
                                         Toast.LENGTH_LONG).show();
                             }
                         });
                     }
                 });
+            }
+        });
+
+        mBtnPadavanNgrokGuide.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(MyActivity.this)
+                        .setTitle("In từ xa qua Ngrok TCP (Padavan)")
+                        .setMessage(VpnHelper.getPadavanNgrokSetupGuide())
+                        .setNegativeButton("Đóng", null)
+                        .show();
             }
         });
 

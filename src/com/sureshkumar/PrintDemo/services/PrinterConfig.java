@@ -85,12 +85,67 @@ public class PrinterConfig {
         return remoteVpnIp != null ? remoteVpnIp : "";
     }
 
-    public void setRemoteVpnIp(String remoteVpnIp) {
-        this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
+    /**
+     * Parses a remote endpoint that may be a raw IP ("10.8.0.1"), hostname ("my.ddns.net"),
+     * or a pasted Ngrok TCP URL ("tcp://0.tcp.ap.ngrok.io:14523" or "server.ngrok.cc:12345").
+     */
+    public String getResolvedRemoteHost() {
+        String raw = getRemoteVpnIp().trim();
+        if (raw.isEmpty()) return "";
+        String cleaned = stripSchemeAndPath(raw);
+        int colon = cleaned.lastIndexOf(':');
+        if (colon > 0 && colon < cleaned.length() - 1) {
+            String portPart = cleaned.substring(colon + 1);
+            if (isDigitsOnly(portPart)) {
+                return cleaned.substring(0, colon).trim();
+            }
+        }
+        return cleaned;
     }
 
     public int getRemotePort() {
-        return remotePort > 0 ? remotePort : port;
+        if (remotePort > 0) return remotePort;
+        String raw = getRemoteVpnIp().trim();
+        if (!raw.isEmpty()) {
+            String cleaned = stripSchemeAndPath(raw);
+            int colon = cleaned.lastIndexOf(':');
+            if (colon > 0 && colon < cleaned.length() - 1) {
+                String portPart = cleaned.substring(colon + 1);
+                if (isDigitsOnly(portPart)) {
+                    try {
+                        int parsed = Integer.parseInt(portPart);
+                        if (parsed > 0 && parsed <= 65535) return parsed;
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        return port;
+    }
+
+    private static String stripSchemeAndPath(String input) {
+        String s = input.trim();
+        int schemeIdx = s.indexOf("://");
+        if (schemeIdx >= 0) {
+            s = s.substring(schemeIdx + 3);
+        }
+        int slashIdx = s.indexOf('/');
+        if (slashIdx >= 0) {
+            s = s.substring(0, slashIdx);
+        }
+        return s.trim();
+    }
+
+    private static boolean isDigitsOnly(String s) {
+        if (s == null || s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
+    public void setRemoteVpnIp(String remoteVpnIp) {
+        this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
     }
 
     public int getRawRemotePort() {
@@ -111,9 +166,9 @@ public class PrinterConfig {
 
     public boolean hasRemoteVpnIp() {
         if (!remoteEnabled) return false;
-        String vpn = getRemoteVpnIp();
-        if (vpn.isEmpty()) return false;
-        return !vpn.equals(routerIp) || (remotePort > 0 && remotePort != port);
+        String host = getResolvedRemoteHost();
+        if (host.isEmpty()) return false;
+        return !host.equals(routerIp) || getRemotePort() != port;
     }
 
     public String getProtocol() {

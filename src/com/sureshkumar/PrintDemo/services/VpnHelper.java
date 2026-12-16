@@ -130,4 +130,24 @@ public class VpnHelper {
                 + "   • PrinterOne sẽ tự động chuyển sang IP OpenVPN khi bạn không ở nhà!\n\n"
                 + "Mẹo hiệu năng MT7620/MT7621: File in chỉ vài trăm KB – vài MB nên OpenVPN chạy rất mượt; có thể bật thêm 'Chế độ nhanh 150 DPI' cho PDF nhiều trang.";
     }
+
+    public static String getPadavanNgrokSetupGuide() {
+        return "In qua Internet bằng Ngrok TCP tích hợp sẵn trên Padavan (KHÔNG cần IP tĩnh, KHÔNG cần mở port modem nhà mạng, KHÔNG cần bật VPN trên điện thoại):\n\n"
+                + "1. Mở trang cấu hình Ngrok trên router Padavan:\n"
+                + "   http://192.168.11.10/Advanced_Extensions_ngrok.asp\n"
+                + "   (Extended functionality → Intranet Penetration → Ngrok)\n\n"
+                + "2. Điền thông tin tài khoản Ngrok (VD: ngrok.cc / Sunny-Ngrok hoặc Ngrok server riêng):\n"
+                + "   • Bật 'Enable Ngrok NAT traversal'\n"
+                + "   • Server address: server.ngrok.cc (hoặc host server của bạn)\n"
+                + "   • Server port: 4443 • Server Token: dán Token của bạn\n\n"
+                + "3. Bật 'TCP port forwarding mapping':\n"
+                + "   • Cho Canon G1010 gắn USB router: trỏ Local IP = 127.0.0.1 (hoặc 192.168.11.10), Local Port = 9100 (RAW) hoặc 515 (LPR).\n"
+                + "   • Cho HP M402dw trong mạng LAN: tạo thêm 1 đường hầm TCP trỏ Local IP = <IP máy HP>, Local Port = 9100.\n"
+                + "   • Nhấn Apply để router kết nối đường hầm TCP.\n\n"
+                + "4. Nhập vào PrinterOne (cho từng máy in riêng):\n"
+                + "   • Vào Tab Add/Switch → bật 'Bật in từ xa cho máy in này'.\n"
+                + "   • Dán thẳng địa chỉ Ngrok TCP vào ô IP/Host từ xa, VD:\n"
+                + "     tcp://0.tcp.ap.ngrok.io:14523  hoặc  server.ngrok.cc:12345\n"
+                + "   • PrinterOne tự động tách Host và Port! Khi bạn ra ngoài dùng 4G/5G, app tự gửi lệnh in thẳng qua Ngrok TCP về máy in ở nhà.";
+    }
 }

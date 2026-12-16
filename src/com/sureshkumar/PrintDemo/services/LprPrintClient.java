@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class LprPrintClient {
 
     private static final Charset US_ASCII = Charset.forName("US-ASCII");
-    private static final int CONNECT_TIMEOUT_MS = 6500; // VPN / 4G / Padavan-friendly connect timeout
+    private static final int CONNECT_TIMEOUT_MS = 8000; // Internet / Ngrok TCP / OpenVPN-friendly connect timeout
     private static final int READ_TIMEOUT_MS = 120000; // 120s for slow router USB buffer flush
     private static final int BUFFER_SIZE = 16384; // 16KB chunks for smooth router USB pacing
     private static final int MAX_CONNECT_RETRIES = 2;
@@ -69,13 +69,13 @@ public class LprPrintClient {
         } catch (CanonG1010RasterEncoder.CancelledException ce) {
             throw ce;
         } catch (IOException primaryErr) {
-            // If LAN IP is unreachable and per-printer remote VPN/DDNS IP is enabled, try it automatically!
+            // If LAN IP is unreachable and per-printer remote Ngrok / OpenVPN / DDNS endpoint is enabled, try it automatically!
             if (isConnectFailure(primaryErr) && config.hasRemoteVpnIp()) {
-                String vpnHost = config.getRemoteVpnIp();
-                int vpnPort = config.getRemotePort();
-                notifyProgress(listener, 6, "LAN " + host + " không phản hồi, thử in từ xa qua " + vpnHost + ":" + vpnPort + "...");
+                String remoteHost = config.getResolvedRemoteHost();
+                int remotePort = config.getRemotePort();
+                notifyProgress(listener, 6, "LAN " + host + " không phản hồi, chuyển sang in từ xa " + remoteHost + ":" + remotePort + "...");
                 try {
-                    sendToHostWithProtocolFallback(vpnHost, vpnPort, config, dataFile, jobName, cancelFlag, listener);
+                    sendToHostWithProtocolFallback(remoteHost, remotePort, config, dataFile, jobName, cancelFlag, listener);
                     return;
                 } catch (CanonG1010RasterEncoder.CancelledException ce) {
                     throw ce;
@@ -83,10 +83,10 @@ public class LprPrintClient {
                     if (isConnectFailure(vpnErr)) {
                         throw new IOException(
                                 "Không thể kết nối máy in qua LAN (" + host + ":" + config.getPort()
-                                        + ") lẫn từ xa (" + vpnHost + ":" + vpnPort + ").\n"
+                                        + ") lẫn từ xa (" + remoteHost + ":" + remotePort + ").\n"
                                         + "Hãy kiểm tra: (1) Nếu ở nhà: cùng Wi-Fi với " + host + ", "
-                                        + "(2) Nếu in từ xa qua 4G/5G: đã bật OpenVPN Connect tới mạng nội bộ chưa, "
-                                        + "(3) Máy in đã bật nguồn & kết nối mạng chưa."
+                                        + "(2) Nếu dùng Ngrok TCP trên Padavan: đã bật 'Enable Ngrok NAT traversal' & 'TCP port forwarding' đúng cổng chưa, "
+                                        + "(3) Nếu dùng OpenVPN: đã bật OpenVPN Connect chưa."
                         );
                     }
                     throw vpnErr;
@@ -115,7 +115,7 @@ public class LprPrintClient {
                 throw ce;
             } catch (IOException ioe) {
                 lastError = ioe;
-                if (isConnectionRefused(ioe) && attempt < MAX_CONNECT_RETRIES) {
+                if (isConnectFailure(ioe) && attempt < MAX_CONNECT_RETRIES) {
                     notifyProgress(listener, 5, "Cổng " + primaryPort + " tạm bận, thử lại lần " + (attempt + 1) + "...");
                     sleepQuietly(1500, cancelFlag);
                     continue;
@@ -124,8 +124,9 @@ public class LprPrintClient {
             }
         }
 
-        // If primary port refused or timed out on connect, automatically try fallback protocol (LPR 515 <-> RAW 9100)
-        if (lastError != null && isConnectFailure(lastError)) {
+        // Only auto-fallback LPR(515) <-> RAW(9100) on standard printer ports (do NOT fallback on custom Ngrok TCP ports!)
+        boolean isStandardPort = (primaryPort == PrinterConfig.DEFAULT_LPR_PORT || primaryPort == PrinterConfig.DEFAULT_RAW_PORT);
+        if (lastError != null && isConnectFailure(lastError) && isStandardPort) {
             int fallbackPort = primaryIsLpr ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
             String fallbackProto = primaryIsLpr ? "RAW" : "LPR";
             notifyProgress(listener, 8, "Cổng " + primaryPort + " không phản hồi, tự động chuyển sang " + fallbackProto + ":" + fallbackPort + "...");

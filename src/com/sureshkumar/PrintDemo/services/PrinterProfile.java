@@ -126,9 +126,9 @@ public class PrinterProfile {
     public String getSubtitle() {
         String driverTag = isHpPrinter() ? "HP PDF/PJL" : (isLpr() ? ("LPR (" + queueName + ")") : "RAW TCP/IP");
         String base = ip + ":" + port + " • " + driverTag;
-        String vpn = getRemoteVpnIp();
-        if (isRemoteEnabled() && !vpn.isEmpty() && (!vpn.equals(ip) || (remotePort > 0 && remotePort != port))) {
-            return base + " • Từ xa: " + vpn + ":" + getRemotePort();
+        PrinterConfig cfg = toPrinterConfig();
+        if (cfg.hasRemoteVpnIp()) {
+            return base + " • Từ xa: " + cfg.getResolvedRemoteHost() + ":" + cfg.getRemotePort();
         }
         return base;
     }

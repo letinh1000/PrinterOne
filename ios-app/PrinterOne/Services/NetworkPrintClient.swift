@@ -26,7 +26,7 @@ final class NetworkPrintClient {
     }
 
     private static let chunkSize = 16384
-    private static let connectTimeoutSec: Double = 6.5 // VPN / 4G / Padavan-friendly connect timeout
+    private static let connectTimeoutSec: Double = 8.0 // Internet / Ngrok TCP / OpenVPN-friendly connect timeout
     private static var jobCounter: Int = 1
 
     /// Detects active iOS VPN tunnel interfaces (utun / tun / ppp / ipsec) with an IPv4 address.
@@ -110,9 +110,9 @@ final class NetworkPrintClient {
             )
         } catch PrintError.connectFailed(_) {
             if profile.hasDistinctVpnIp {
-                let vpnHost = profile.remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+                let vpnHost = profile.resolvedRemoteHost
                 let vpnPort = profile.effectiveRemotePort
-                onProgress(6, "LAN \(profile.ip) không phản hồi, thử in từ xa qua \(vpnHost):\(vpnPort)...")
+                onProgress(6, "LAN \(profile.ip) không phản hồi, chuyển sang in từ xa \(vpnHost):\(vpnPort)...")
                 do {
                     try await sendToHostWithProtocolFallback(
                         host: vpnHost, primaryPort: vpnPort, profile: profile, dataURL: dataURL, dataSize: size,
@@ -122,13 +122,13 @@ final class NetworkPrintClient {
                 } catch PrintError.connectFailed(_) {
                     throw PrintError.connectFailed(
                         "Không thể kết nối máy in qua LAN (\(profile.ip):\(profile.port)) lẫn từ xa (\(vpnHost):\(vpnPort)). "
-                        + "Nếu đang ở ngoài (4G/5G), hãy bật OpenVPN Connect tới mạng nội bộ trước."
+                        + "Hãy kiểm tra Ngrok TCP trên Padavan hoặc bật OpenVPN Connect trước."
                     )
                 }
             }
             throw PrintError.connectFailed(
                 "Không thể kết nối \(profile.ip) (cả LPR:515 và RAW:9100 đều không phản hồi). "
-                + "Hãy kiểm tra máy in đã bật nguồn/kết nối mạng và iPhone đang cùng Wi-Fi hoặc đã bật OpenVPN."
+                + "Hãy kiểm tra máy in đã bật nguồn/kết nối mạng và iPhone đang cùng Wi-Fi hoặc đã bật Ngrok/OpenVPN."
             )
         }
     }
@@ -157,8 +157,11 @@ final class NetworkPrintClient {
                     isCancelled: isCancelled, onProgress: onProgress
                 )
             }
-        } catch PrintError.connectFailed(_) {
-            // Automatic fallback: LPR 515 <-> RAW 9100
+        } catch PrintError.connectFailed(let errMsg) {
+            // Only auto-fallback LPR(515) <-> RAW(9100) on standard printer ports (not custom Ngrok TCP ports)
+            guard primaryPort == 515 || primaryPort == 9100 else {
+                throw PrintError.connectFailed(errMsg)
+            }
             let fallbackIsRaw = (profile.protocol == .lpr)
             let fallbackPort = fallbackIsRaw ? 9100 : 515
             let fallbackName = fallbackIsRaw ? "RAW" : "LPR"
