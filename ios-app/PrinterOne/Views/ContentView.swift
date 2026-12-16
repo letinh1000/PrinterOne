@@ -31,6 +31,11 @@ struct ContentView: View {
     @State private var showPadavanVpnGuide = false
     @State private var showPadavanNgrokGuide = false
     @State private var showAddHpSheet = false
+    @State private var editingRemotePrinter: PrinterProfile?
+    @State private var editRemoteMode: RemotePrintMode = .auto
+    @State private var editNgrokEndpoint = ""
+    @State private var editVpnIp = ""
+    @State private var editVpnPort = ""
 
     // Add HP Printer by IP Sheet
     @State private var hpName = "HP LaserJet Pro M402dw"
@@ -135,6 +140,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAddHpSheet) {
             addHpPrinterSheet
+        }
+        .sheet(item: $editingRemotePrinter) { printer in
+            perPrinterRemoteSheet(printer: printer)
         }
         .alert("Thông báo", isPresented: Binding(
             get: { alertMessage != nil },
@@ -461,6 +469,15 @@ struct ContentView: View {
                         Text(p.subtitle).font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
+                    Button("Từ xa") {
+                        editRemoteMode = p.remoteMode
+                        editNgrokEndpoint = p.ngrokEndpoint
+                        editVpnIp = p.remoteVpnIp
+                        editVpnPort = p.remotePort > 0 ? String(p.remotePort) : ""
+                        editingRemotePrinter = p
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(.blue)
                     if printerStore.printers.count > 1 {
                         Button("Xóa") { printerStore.delete(p) }
                             .font(.caption)
@@ -498,17 +515,21 @@ struct ContentView: View {
         let vpnIp = formVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
         let vpnPort = Int(formVpnPort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         let name = formName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = printerStore.activePrinter
+        let mode: RemotePrintMode = formRemoteEnabled ? (existing.remoteMode == .off ? .auto : existing.remoteMode) : .off
         let profile = PrinterProfile(
             name: name.isEmpty ? "Canon G1010 (\(ip))" : name,
             ip: ip.isEmpty ? "192.168.11.10" : ip,
             remoteVpnIp: vpnIp,
             remotePort: vpnPort,
             remoteEnabled: formRemoteEnabled,
+            ngrokEndpoint: existing.ngrokEndpoint,
+            remoteMode: mode,
             protocol: formProto,
             port: Int(formPort) ?? formProto.defaultPort,
             queueName: formQueue.isEmpty ? "LPRServer" : formQueue,
-            colorMode: printerStore.activePrinter.colorMode,
-            copies: printerStore.activePrinter.copies
+            colorMode: existing.colorMode,
+            copies: existing.copies
         )
         printerStore.upsertAndSelect(profile)
         syncFormWithActivePrinter()
@@ -610,6 +631,58 @@ struct ContentView: View {
                         noteBody = ""
                         showQuickNoteSheet = false
                     }
+                }
+            }
+        }
+    }
+
+    private func perPrinterRemoteSheet(printer: PrinterProfile) -> some View {
+        NavigationView {
+            Form {
+                Section("Máy in: \(printer.name) (\(printer.ip):\(printer.port))") {
+                    Picker("Chế độ từ xa", selection: $editRemoteMode) {
+                        ForEach(RemotePrintMode.allCases) { m in
+                            Text(m.displayName).tag(m)
+                        }
+                    }
+                }
+
+                if editRemoteMode == .ngrok || editRemoteMode == .auto {
+                    Section("Ngrok TCP riêng cho máy này (Padavan)") {
+                        TextField("tcp://0.tcp.ap.ngrok.io:14523 hoặc server.ngrok.cc:12345", text: $editNgrokEndpoint)
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                    }
+                }
+
+                if editRemoteMode == .openVpn || editRemoteMode == .auto {
+                    Section("OpenVPN riêng cho máy này (Padavan)") {
+                        TextField("IP OpenVPN (VD: 10.8.0.1 hoặc IP LAN)", text: $editVpnIp)
+                            .keyboardType(.numbersAndPunctuation)
+                        TextField("Port OpenVPN (để trống = \(printer.port))", text: $editVpnPort)
+                            .keyboardType(.numberPad)
+                    }
+                }
+            }
+            .navigationTitle("In từ xa riêng")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Hủy") { editingRemotePrinter = nil }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lưu") {
+                        var updated = printer
+                        updated.remoteMode = editRemoteMode
+                        updated.remoteEnabled = (editRemoteMode != .off)
+                        updated.ngrokEndpoint = editNgrokEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.remoteVpnIp = editVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.remotePort = Int(editVpnPort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                        printerStore.upsertAndSelect(updated)
+                        syncFormWithActivePrinter()
+                        editingRemotePrinter = nil
+                    }
+                    .bold()
                 }
             }
         }
@@ -739,29 +812,27 @@ struct ContentView: View {
     private func testVpnPrinterConnection() {
         refreshVpnStatus()
         let active = printerStore.activePrinter
-        let resolvedHost = active.resolvedRemoteHost
-        let targetIp = resolvedHost.isEmpty ? "10.8.0.1" : resolvedHost
-        let targetPort = active.effectiveRemotePort
+        let targetIp: String
+        let targetPort: Int
+        let label: String
+        if active.hasNgrokEndpoint {
+            targetIp = active.resolvedNgrokHost
+            targetPort = active.resolvedNgrokPort
+            label = "Ngrok TCP"
+        } else {
+            let resolvedHost = active.resolvedRemoteHost
+            targetIp = resolvedHost.isEmpty ? "10.8.0.1" : resolvedHost
+            targetPort = active.effectiveRemotePort
+            label = "OpenVPN"
+        }
         Task {
             let okPrimary = await NetworkPrintClient.testConnection(host: targetIp, port: targetPort, timeout: 5.0)
             if okPrimary {
-                alertMessage = "In từ xa sẵn sàng! Kết nối thành công tới \(targetIp):\(targetPort)."
+                alertMessage = "\(label) sẵn sàng cho \(active.name)! (\(targetIp):\(targetPort))"
                 printerStore.checkActivePrinterOnline()
                 return
             }
-            let isStdPort = (targetPort == 515 || targetPort == 9100)
-            if !isStdPort {
-                alertMessage = "Chưa kết nối được \(targetIp):\(targetPort). Kiểm tra đường hầm Ngrok TCP trên Padavan!"
-                return
-            }
-            let altPort = active.protocol == .lpr ? 9100 : 515
-            let okAlt = await NetworkPrintClient.testConnection(host: targetIp, port: altPort, timeout: 4.0)
-            if okAlt {
-                alertMessage = "In từ xa sẵn sàng qua cổng \(altPort) (\(targetIp))!"
-                printerStore.checkActivePrinterOnline()
-            } else {
-                alertMessage = "Chưa kết nối được \(targetIp). Kiểm tra Ngrok TCP hoặc bật OpenVPN Connect!"
-            }
+            alertMessage = "Chưa kết nối được \(label) (\(targetIp):\(targetPort)). Kiểm tra cấu hình từ xa của máy \(active.name)!"
         }
     }
 

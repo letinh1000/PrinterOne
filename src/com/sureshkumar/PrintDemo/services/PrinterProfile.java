@@ -19,9 +19,11 @@ public class PrinterProfile {
     private String id;
     private String name;
     private String ip;
-    private String remoteVpnIp;   // Per-printer remote IP / DDNS (OpenVPN Padavan or remote host)
-    private int remotePort;       // Per-printer remote port (0 = same as local port)
-    private Boolean remoteEnabled; // Per-printer toggle (null defaults to true if remoteVpnIp is set)
+    private String remoteVpnIp;    // Per-printer OpenVPN IP / DDNS
+    private int remotePort;        // Per-printer OpenVPN remote port (0 = same as local port)
+    private Boolean remoteEnabled; // Per-printer toggle (legacy compatibility)
+    private String ngrokEndpoint;  // Per-printer Ngrok TCP endpoint (e.g. tcp://0.tcp.ap.ngrok.io:14523)
+    private Integer remoteMode;    // Per-printer mode: OFF / NGROK / OPENVPN / AUTO
     private String protocol;      // LPR or RAW
     private int port;          // 515 or 9100
     private String queueName;  // LPRServer (for ASUS routers)
@@ -119,16 +121,38 @@ public class PrinterProfile {
         return PrinterConfig.PROTOCOL_LPR.equalsIgnoreCase(protocol);
     }
 
+    public String getNgrokEndpoint() {
+        return (ngrokEndpoint != null) ? ngrokEndpoint.trim() : "";
+    }
+    public void setNgrokEndpoint(String ngrokEndpoint) {
+        this.ngrokEndpoint = (ngrokEndpoint != null) ? ngrokEndpoint.trim() : "";
+    }
+
+    public int getRemoteMode() {
+        if (remoteMode != null) return remoteMode.intValue();
+        return isRemoteEnabled() ? PrinterConfig.REMOTE_MODE_AUTO : PrinterConfig.REMOTE_MODE_OFF;
+    }
+    public void setRemoteMode(int mode) {
+        this.remoteMode = mode;
+        this.remoteEnabled = (mode != PrinterConfig.REMOTE_MODE_OFF);
+    }
+
     public PrinterConfig toPrinterConfig() {
-        return new PrinterConfig(ip, getRemoteVpnIp(), remotePort, isRemoteEnabled(), protocol, port, queueName, printMode);
+        return new PrinterConfig(ip, getRemoteVpnIp(), remotePort, isRemoteEnabled(),
+                getNgrokEndpoint(), getRemoteMode(), protocol, port, queueName, printMode);
     }
 
     public String getSubtitle() {
         String driverTag = isHpPrinter() ? "HP PDF/PJL" : (isLpr() ? ("LPR (" + queueName + ")") : "RAW TCP/IP");
         String base = ip + ":" + port + " • " + driverTag;
         PrinterConfig cfg = toPrinterConfig();
-        if (cfg.hasRemoteVpnIp()) {
-            return base + " • Từ xa: " + cfg.getResolvedRemoteHost() + ":" + cfg.getRemotePort();
+        if (cfg.hasNgrokEndpoint() && cfg.hasOpenVpnEndpoint()) {
+            return base + " • Ngrok: " + cfg.getResolvedNgrokHost() + ":" + cfg.getResolvedNgrokPort()
+                    + " • VPN: " + cfg.getResolvedRemoteHost();
+        } else if (cfg.hasNgrokEndpoint()) {
+            return base + " • Ngrok: " + cfg.getResolvedNgrokHost() + ":" + cfg.getResolvedNgrokPort();
+        } else if (cfg.hasOpenVpnEndpoint()) {
+            return base + " • VPN: " + cfg.getResolvedRemoteHost() + ":" + cfg.getRemotePort();
         }
         return base;
     }

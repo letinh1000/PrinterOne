@@ -94,6 +94,22 @@ struct PrintOptions: Codable, Equatable {
     var fastLowMemMode: Bool = false // true = 150 DPI, false = 300 DPI
 }
 
+enum RemotePrintMode: Int, Codable, CaseIterable, Identifiable {
+    case off = 0
+    case ngrok = 1
+    case openVpn = 2
+    case auto = 3
+    var id: Int { rawValue }
+    var displayName: String {
+        switch self {
+        case .off: return "Tắt (Chỉ in LAN nội bộ)"
+        case .ngrok: return "Ngrok TCP (Internet - Không cần VPN)"
+        case .openVpn: return "OpenVPN Server (Padavan)"
+        case .auto: return "Tự động (Ngrok TCP + OpenVPN)"
+        }
+    }
+}
+
 struct PrinterProfile: Identifiable, Codable, Equatable {
     var id: String = UUID().uuidString
     var name: String
@@ -101,6 +117,8 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
     var remoteVpnIp: String = "10.8.0.1"
     var remotePort: Int = 0 // 0 = same as local port
     var remoteEnabled: Bool = true
+    var ngrokEndpoint: String = ""
+    var remoteMode: RemotePrintMode = .auto
     var `protocol`: PrinterProtocol
     var port: Int
     var queueName: String
@@ -108,7 +126,7 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
     var copies: Int = 1
 
     enum CodingKeys: String, CodingKey {
-        case id, name, ip, remoteVpnIp, remotePort, remoteEnabled, `protocol`, port, queueName, colorMode, copies
+        case id, name, ip, remoteVpnIp, remotePort, remoteEnabled, ngrokEndpoint, remoteMode, `protocol`, port, queueName, colorMode, copies
     }
 
     init(
@@ -118,6 +136,8 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         remoteVpnIp: String = "10.8.0.1",
         remotePort: Int = 0,
         remoteEnabled: Bool = true,
+        ngrokEndpoint: String = "",
+        remoteMode: RemotePrintMode? = nil,
         protocol: PrinterProtocol,
         port: Int,
         queueName: String,
@@ -129,7 +149,10 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         self.ip = ip
         self.remoteVpnIp = remoteVpnIp
         self.remotePort = max(0, remotePort)
-        self.remoteEnabled = remoteEnabled
+        let resolvedMode = remoteMode ?? (remoteEnabled ? .auto : .off)
+        self.remoteMode = resolvedMode
+        self.remoteEnabled = (resolvedMode != .off)
+        self.ngrokEndpoint = ngrokEndpoint
         self.protocol = `protocol`
         self.port = port
         self.queueName = queueName
@@ -144,7 +167,10 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         ip = try c.decode(String.self, forKey: .ip)
         remoteVpnIp = try c.decodeIfPresent(String.self, forKey: .remoteVpnIp) ?? "10.8.0.1"
         remotePort = try c.decodeIfPresent(Int.self, forKey: .remotePort) ?? 0
-        remoteEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? !remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let decodedEnabled = try c.decodeIfPresent(Bool.self, forKey: .remoteEnabled) ?? !remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ngrokEndpoint = try c.decodeIfPresent(String.self, forKey: .ngrokEndpoint) ?? ""
+        remoteMode = try c.decodeIfPresent(RemotePrintMode.self, forKey: .remoteMode) ?? (decodedEnabled ? .auto : .off)
+        remoteEnabled = (remoteMode != .off)
         `protocol` = try c.decode(PrinterProtocol.self, forKey: .protocol)
         port = try c.decode(Int.self, forKey: .port)
         queueName = try c.decode(String.self, forKey: .queueName)
@@ -152,9 +178,43 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         copies = try c.decodeIfPresent(Int.self, forKey: .copies) ?? 1
     }
 
-    /// Strips tcp://, http://, https:// and path, splitting optional :port from Ngrok TCP URLs.
+    var resolvedNgrokHost: String {
+        Self.parseHost(ngrokEndpoint)
+    }
+
+    var resolvedNgrokPort: Int {
+        let p = Self.parsePort(ngrokEndpoint)
+        return p > 0 ? p : port
+    }
+
+    var hasNgrokEndpoint: Bool {
+        guard remoteMode == .ngrok || remoteMode == .auto else { return false }
+        return !resolvedNgrokHost.isEmpty
+    }
+
     var resolvedRemoteHost: String {
-        let cleaned = Self.stripSchemeAndPath(remoteVpnIp)
+        Self.parseHost(remoteVpnIp)
+    }
+
+    var effectiveRemotePort: Int {
+        if remotePort > 0 { return remotePort }
+        let p = Self.parsePort(remoteVpnIp)
+        return p > 0 ? p : port
+    }
+
+    var hasOpenVpnEndpoint: Bool {
+        guard remoteMode == .openVpn || remoteMode == .auto else { return false }
+        let host = resolvedRemoteHost
+        guard !host.isEmpty else { return false }
+        return host != ip.trimmingCharacters(in: .whitespacesAndNewlines) || effectiveRemotePort != port
+    }
+
+    var hasDistinctVpnIp: Bool {
+        hasNgrokEndpoint || hasOpenVpnEndpoint
+    }
+
+    private static func parseHost(_ raw: String) -> String {
+        let cleaned = stripSchemeAndPath(raw)
         guard !cleaned.isEmpty else { return "" }
         if let colon = cleaned.lastIndex(of: ":") {
             let portStr = String(cleaned[cleaned.index(after: colon)...])
@@ -165,16 +225,15 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         return cleaned
     }
 
-    var effectiveRemotePort: Int {
-        if remotePort > 0 { return remotePort }
-        let cleaned = Self.stripSchemeAndPath(remoteVpnIp)
+    private static func parsePort(_ raw: String) -> Int {
+        let cleaned = stripSchemeAndPath(raw)
         if let colon = cleaned.lastIndex(of: ":") {
             let portStr = String(cleaned[cleaned.index(after: colon)...])
             if let parsed = Int(portStr), parsed > 0, parsed <= 65535 {
                 return parsed
             }
         }
-        return port
+        return 0
     }
 
     private static func stripSchemeAndPath(_ raw: String) -> String {
@@ -188,20 +247,17 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var hasDistinctVpnIp: Bool {
-        guard remoteEnabled else { return false }
-        let host = resolvedRemoteHost
-        guard !host.isEmpty else { return false }
-        return host != ip.trimmingCharacters(in: .whitespacesAndNewlines) || effectiveRemotePort != port
-    }
-
     var subtitle: String {
         let driverTag = (colorMode == .hpPdfDirect)
             ? "HP PDF/PJL"
             : ((`protocol` == .lpr) ? "LPR (\(queueName))" : "RAW TCP/IP")
         let base = "\(ip):\(port) • \(driverTag)"
-        if hasDistinctVpnIp {
-            return "\(base) • Từ xa: \(resolvedRemoteHost):\(effectiveRemotePort)"
+        if hasNgrokEndpoint && hasOpenVpnEndpoint {
+            return "\(base) • Ngrok: \(resolvedNgrokHost):\(resolvedNgrokPort) • VPN: \(resolvedRemoteHost)"
+        } else if hasNgrokEndpoint {
+            return "\(base) • Ngrok: \(resolvedNgrokHost):\(resolvedNgrokPort)"
+        } else if hasOpenVpnEndpoint {
+            return "\(base) • VPN: \(resolvedRemoteHost):\(effectiveRemotePort)"
         }
         return base
     }

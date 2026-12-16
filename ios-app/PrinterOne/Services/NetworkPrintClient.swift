@@ -109,10 +109,31 @@ final class NetworkPrintClient {
                 jobName: jobName, isCancelled: isCancelled, onProgress: onProgress
             )
         } catch PrintError.connectFailed(_) {
-            if profile.hasDistinctVpnIp {
+            // 1) Try per-printer Ngrok TCP endpoint
+            if profile.hasNgrokEndpoint {
+                let ngrokHost = profile.resolvedNgrokHost
+                let ngrokPort = profile.resolvedNgrokPort
+                onProgress(6, "LAN \(profile.ip) không phản hồi, chuyển sang Ngrok TCP \(ngrokHost):\(ngrokPort)...")
+                do {
+                    try await sendToHostWithProtocolFallback(
+                        host: ngrokHost, primaryPort: ngrokPort, profile: profile, dataURL: dataURL, dataSize: size,
+                        jobName: jobName, isCancelled: isCancelled, onProgress: onProgress
+                    )
+                    return
+                } catch PrintError.connectFailed(_) {
+                    if !profile.hasOpenVpnEndpoint {
+                        throw PrintError.connectFailed(
+                            "Không thể kết nối qua LAN (\(profile.ip):\(profile.port)) lẫn Ngrok TCP (\(ngrokHost):\(ngrokPort)). "
+                            + "Kiểm tra đường hầm Ngrok TCP trên Padavan."
+                        )
+                    }
+                }
+            }
+            // 2) Try per-printer OpenVPN endpoint
+            if profile.hasOpenVpnEndpoint {
                 let vpnHost = profile.resolvedRemoteHost
                 let vpnPort = profile.effectiveRemotePort
-                onProgress(6, "LAN \(profile.ip) không phản hồi, chuyển sang in từ xa \(vpnHost):\(vpnPort)...")
+                onProgress(7, "Đang thử in từ xa qua OpenVPN \(vpnHost):\(vpnPort)...")
                 do {
                     try await sendToHostWithProtocolFallback(
                         host: vpnHost, primaryPort: vpnPort, profile: profile, dataURL: dataURL, dataSize: size,

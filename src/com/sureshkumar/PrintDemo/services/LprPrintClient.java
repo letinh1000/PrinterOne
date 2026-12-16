@@ -69,11 +69,40 @@ public class LprPrintClient {
         } catch (CanonG1010RasterEncoder.CancelledException ce) {
             throw ce;
         } catch (IOException primaryErr) {
-            // If LAN IP is unreachable and per-printer remote Ngrok / OpenVPN / DDNS endpoint is enabled, try it automatically!
-            if (isConnectFailure(primaryErr) && config.hasRemoteVpnIp()) {
+            if (!isConnectFailure(primaryErr) || !config.hasAnyRemoteEndpoint()) {
+                throw primaryErr;
+            }
+
+            // Per-printer remote fallback:
+            // 1) Try Ngrok TCP endpoint (if mode is NGROK or AUTO and ngrokEndpoint is configured)
+            if (config.hasNgrokEndpoint()) {
+                String ngrokHost = config.getResolvedNgrokHost();
+                int ngrokPort = config.getResolvedNgrokPort();
+                notifyProgress(listener, 6, "LAN " + host + " không phản hồi, chuyển sang Ngrok TCP " + ngrokHost + ":" + ngrokPort + "...");
+                try {
+                    sendToHostWithProtocolFallback(ngrokHost, ngrokPort, config, dataFile, jobName, cancelFlag, listener);
+                    return;
+                } catch (CanonG1010RasterEncoder.CancelledException ce) {
+                    throw ce;
+                } catch (IOException ngrokErr) {
+                    if (!isConnectFailure(ngrokErr) || !config.hasOpenVpnEndpoint()) {
+                        if (isConnectFailure(ngrokErr)) {
+                            throw new IOException(
+                                    "Không thể kết nối qua LAN (" + host + ":" + config.getPort()
+                                            + ") lẫn Ngrok TCP (" + ngrokHost + ":" + ngrokPort + ").\n"
+                                            + "Kiểm tra đường hầm Ngrok TCP trên Padavan hoặc kết nối mạng."
+                            );
+                        }
+                        throw ngrokErr;
+                    }
+                }
+            }
+
+            // 2) Try OpenVPN endpoint (if mode is OPENVPN or AUTO and remoteVpnIp is configured)
+            if (config.hasOpenVpnEndpoint()) {
                 String remoteHost = config.getResolvedRemoteHost();
                 int remotePort = config.getRemotePort();
-                notifyProgress(listener, 6, "LAN " + host + " không phản hồi, chuyển sang in từ xa " + remoteHost + ":" + remotePort + "...");
+                notifyProgress(listener, 7, "Đang thử in từ xa qua OpenVPN " + remoteHost + ":" + remotePort + "...");
                 try {
                     sendToHostWithProtocolFallback(remoteHost, remotePort, config, dataFile, jobName, cancelFlag, listener);
                     return;
@@ -85,7 +114,7 @@ public class LprPrintClient {
                                 "Không thể kết nối máy in qua LAN (" + host + ":" + config.getPort()
                                         + ") lẫn từ xa (" + remoteHost + ":" + remotePort + ").\n"
                                         + "Hãy kiểm tra: (1) Nếu ở nhà: cùng Wi-Fi với " + host + ", "
-                                        + "(2) Nếu dùng Ngrok TCP trên Padavan: đã bật 'Enable Ngrok NAT traversal' & 'TCP port forwarding' đúng cổng chưa, "
+                                        + "(2) Nếu dùng Ngrok TCP: kiểm tra 'TCP port forwarding' trên Padavan, "
                                         + "(3) Nếu dùng OpenVPN: đã bật OpenVPN Connect chưa."
                         );
                     }

@@ -24,10 +24,17 @@ public class PrinterConfig {
     public static final int DEFAULT_RAW_PORT = 9100;
     public static final String DEFAULT_LPR_QUEUE = "LPRServer";
 
+    public static final int REMOTE_MODE_OFF = 0;
+    public static final int REMOTE_MODE_NGROK = 1;
+    public static final int REMOTE_MODE_OPENVPN = 2;
+    public static final int REMOTE_MODE_AUTO = 3; // Try OpenVPN -> Ngrok TCP
+
     private static final String KEY_ROUTER_IP = "asus_router_ip";
     private static final String KEY_VPN_IP = "asus_router_vpn_ip";
     private static final String KEY_VPN_PORT = "asus_router_vpn_port";
     private static final String KEY_VPN_ENABLED = "asus_router_vpn_enabled";
+    private static final String KEY_NGROK_ENDPOINT = "asus_router_ngrok_endpoint";
+    private static final String KEY_REMOTE_MODE = "asus_router_remote_mode";
     private static final String KEY_PROTOCOL = "asus_printer_protocol";
     private static final String KEY_PORT = "asus_printer_port";
     private static final String KEY_LPR_QUEUE = "asus_lpr_queue";
@@ -37,6 +44,8 @@ public class PrinterConfig {
     private String remoteVpnIp;
     private int remotePort; // 0 = same as local port
     private boolean remoteEnabled;
+    private String ngrokEndpoint; // Per-printer Ngrok TCP endpoint (e.g. tcp://0.tcp.ap.ngrok.io:14523)
+    private int remoteMode;
     private String protocol;
     private int port;
     private String lprQueue;
@@ -47,6 +56,8 @@ public class PrinterConfig {
         this.remoteVpnIp = DEFAULT_VPN_IP;
         this.remotePort = 0;
         this.remoteEnabled = true;
+        this.ngrokEndpoint = "";
+        this.remoteMode = REMOTE_MODE_AUTO;
         this.protocol = PROTOCOL_LPR;
         this.port = DEFAULT_LPR_PORT;
         this.lprQueue = DEFAULT_LPR_QUEUE;
@@ -54,19 +65,28 @@ public class PrinterConfig {
     }
 
     public PrinterConfig(String routerIp, String protocol, int port, String lprQueue, String printMode) {
-        this(routerIp, DEFAULT_VPN_IP, 0, true, protocol, port, lprQueue, printMode);
+        this(routerIp, DEFAULT_VPN_IP, 0, true, "", REMOTE_MODE_AUTO, protocol, port, lprQueue, printMode);
     }
 
     public PrinterConfig(String routerIp, String remoteVpnIp, String protocol, int port, String lprQueue, String printMode) {
-        this(routerIp, remoteVpnIp, 0, remoteVpnIp != null && !remoteVpnIp.trim().isEmpty(), protocol, port, lprQueue, printMode);
+        this(routerIp, remoteVpnIp, 0, remoteVpnIp != null && !remoteVpnIp.trim().isEmpty(), "", REMOTE_MODE_AUTO, protocol, port, lprQueue, printMode);
     }
 
     public PrinterConfig(String routerIp, String remoteVpnIp, int remotePort, boolean remoteEnabled,
+                         String protocol, int port, String lprQueue, String printMode) {
+        this(routerIp, remoteVpnIp, remotePort, remoteEnabled, "", remoteEnabled ? REMOTE_MODE_AUTO : REMOTE_MODE_OFF,
+                protocol, port, lprQueue, printMode);
+    }
+
+    public PrinterConfig(String routerIp, String remoteVpnIp, int remotePort, boolean remoteEnabled,
+                         String ngrokEndpoint, int remoteMode,
                          String protocol, int port, String lprQueue, String printMode) {
         this.routerIp = (routerIp != null && !routerIp.trim().isEmpty()) ? routerIp.trim() : DEFAULT_ROUTER_IP;
         this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
         this.remotePort = Math.max(0, remotePort);
         this.remoteEnabled = remoteEnabled;
+        this.ngrokEndpoint = (ngrokEndpoint != null) ? ngrokEndpoint.trim() : "";
+        this.remoteMode = remoteEnabled ? remoteMode : REMOTE_MODE_OFF;
         this.protocol = PROTOCOL_RAW.equalsIgnoreCase(protocol) ? PROTOCOL_RAW : PROTOCOL_LPR;
         this.port = port > 0 ? port : (PROTOCOL_RAW.equals(this.protocol) ? DEFAULT_RAW_PORT : DEFAULT_LPR_PORT);
         this.lprQueue = (lprQueue != null && !lprQueue.trim().isEmpty()) ? lprQueue.trim() : DEFAULT_LPR_QUEUE;
@@ -85,14 +105,53 @@ public class PrinterConfig {
         return remoteVpnIp != null ? remoteVpnIp : "";
     }
 
-    /**
-     * Parses a remote endpoint that may be a raw IP ("10.8.0.1"), hostname ("my.ddns.net"),
-     * or a pasted Ngrok TCP URL ("tcp://0.tcp.ap.ngrok.io:14523" or "server.ngrok.cc:12345").
-     */
+    public String getNgrokEndpoint() {
+        return ngrokEndpoint != null ? ngrokEndpoint : "";
+    }
+
+    public void setNgrokEndpoint(String ngrokEndpoint) {
+        this.ngrokEndpoint = (ngrokEndpoint != null) ? ngrokEndpoint.trim() : "";
+    }
+
+    public int getRemoteMode() {
+        return remoteEnabled ? remoteMode : REMOTE_MODE_OFF;
+    }
+
+    public void setRemoteMode(int remoteMode) {
+        this.remoteMode = remoteMode;
+        this.remoteEnabled = (remoteMode != REMOTE_MODE_OFF);
+    }
+
+    public String getResolvedNgrokHost() {
+        return parseHost(getNgrokEndpoint());
+    }
+
+    public int getResolvedNgrokPort() {
+        int parsed = parsePort(getNgrokEndpoint());
+        return parsed > 0 ? parsed : port;
+    }
+
+    public boolean hasNgrokEndpoint() {
+        int m = getRemoteMode();
+        if (m != REMOTE_MODE_NGROK && m != REMOTE_MODE_AUTO) return false;
+        String host = getResolvedNgrokHost();
+        return !host.isEmpty();
+    }
+
     public String getResolvedRemoteHost() {
-        String raw = getRemoteVpnIp().trim();
-        if (raw.isEmpty()) return "";
+        return parseHost(getRemoteVpnIp());
+    }
+
+    public int getRemotePort() {
+        if (remotePort > 0) return remotePort;
+        int parsed = parsePort(getRemoteVpnIp());
+        return parsed > 0 ? parsed : port;
+    }
+
+    public static String parseHost(String raw) {
+        if (raw == null) return "";
         String cleaned = stripSchemeAndPath(raw);
+        if (cleaned.isEmpty()) return "";
         int colon = cleaned.lastIndexOf(':');
         if (colon > 0 && colon < cleaned.length() - 1) {
             String portPart = cleaned.substring(colon + 1);
@@ -103,23 +162,39 @@ public class PrinterConfig {
         return cleaned;
     }
 
-    public int getRemotePort() {
-        if (remotePort > 0) return remotePort;
-        String raw = getRemoteVpnIp().trim();
-        if (!raw.isEmpty()) {
-            String cleaned = stripSchemeAndPath(raw);
-            int colon = cleaned.lastIndexOf(':');
-            if (colon > 0 && colon < cleaned.length() - 1) {
-                String portPart = cleaned.substring(colon + 1);
-                if (isDigitsOnly(portPart)) {
-                    try {
-                        int parsed = Integer.parseInt(portPart);
-                        if (parsed > 0 && parsed <= 65535) return parsed;
-                    } catch (NumberFormatException ignored) {}
-                }
+    public static int parsePort(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return 0;
+        String cleaned = stripSchemeAndPath(raw);
+        int colon = cleaned.lastIndexOf(':');
+        if (colon > 0 && colon < cleaned.length() - 1) {
+            String portPart = cleaned.substring(colon + 1);
+            if (isDigitsOnly(portPart)) {
+                try {
+                    int parsed = Integer.parseInt(portPart);
+                    if (parsed > 0 && parsed <= 65535) return parsed;
+                } catch (NumberFormatException ignored) {}
             }
         }
-        return port;
+        return 0;
+    }
+
+    public boolean hasOpenVpnEndpoint() {
+        int m = getRemoteMode();
+        if (m != REMOTE_MODE_OPENVPN && m != REMOTE_MODE_AUTO) return false;
+        String host = getResolvedRemoteHost();
+        if (host.isEmpty()) return false;
+        return !host.equals(routerIp) || getRemotePort() != port;
+    }
+
+    public boolean hasAnyRemoteEndpoint() {
+        return hasNgrokEndpoint() || hasOpenVpnEndpoint();
+    }
+
+    public static String getRemoteModeName(int mode) {
+        if (mode == REMOTE_MODE_NGROK) return "Ngrok TCP (Qua Internet - Không cần VPN)";
+        if (mode == REMOTE_MODE_OPENVPN) return "OpenVPN Server (Padavan)";
+        if (mode == REMOTE_MODE_AUTO) return "Tự động (Ngrok TCP + OpenVPN)";
+        return "Tắt (Chỉ in mạng LAN nội bộ)";
     }
 
     private static String stripSchemeAndPath(String input) {
@@ -226,6 +301,8 @@ public class PrinterConfig {
                 .putString(KEY_VPN_IP, getRemoteVpnIp())
                 .putInt(KEY_VPN_PORT, remotePort)
                 .putBoolean(KEY_VPN_ENABLED, remoteEnabled)
+                .putString(KEY_NGROK_ENDPOINT, getNgrokEndpoint())
+                .putInt(KEY_REMOTE_MODE, getRemoteMode())
                 .putString(KEY_PROTOCOL, protocol)
                 .putInt(KEY_PORT, port)
                 .putString(KEY_LPR_QUEUE, lprQueue)
@@ -239,11 +316,13 @@ public class PrinterConfig {
         String vpnIp = prefs.getString(KEY_VPN_IP, DEFAULT_VPN_IP);
         int vpnPort = prefs.getInt(KEY_VPN_PORT, 0);
         boolean vpnEnabled = prefs.getBoolean(KEY_VPN_ENABLED, true);
+        String ngrok = prefs.getString(KEY_NGROK_ENDPOINT, "");
+        int rMode = prefs.getInt(KEY_REMOTE_MODE, vpnEnabled ? REMOTE_MODE_AUTO : REMOTE_MODE_OFF);
         String proto = prefs.getString(KEY_PROTOCOL, PROTOCOL_LPR);
         int defaultPort = PROTOCOL_RAW.equalsIgnoreCase(proto) ? DEFAULT_RAW_PORT : DEFAULT_LPR_PORT;
         int port = prefs.getInt(KEY_PORT, defaultPort);
         String queue = prefs.getString(KEY_LPR_QUEUE, DEFAULT_LPR_QUEUE);
         String mode = prefs.getString(KEY_PRINT_MODE, MODE_CANON_G1010_BW);
-        return new PrinterConfig(ip, vpnIp, vpnPort, vpnEnabled, proto, port, queue, mode);
+        return new PrinterConfig(ip, vpnIp, vpnPort, vpnEnabled, ngrok, rMode, proto, port, queue, mode);
     }
 }
