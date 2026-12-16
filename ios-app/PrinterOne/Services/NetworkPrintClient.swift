@@ -26,8 +26,36 @@ final class NetworkPrintClient {
     }
 
     private static let chunkSize = 16384
-    private static let connectTimeoutSec: Double = 4.0
+    private static let connectTimeoutSec: Double = 6.5 // VPN / 4G / Padavan-friendly connect timeout
     private static var jobCounter: Int = 1
+
+    /// Detects active iOS VPN tunnel interfaces (utun / tun / ppp / ipsec) with an IPv4 address.
+    static func activeVpnInterfaceSummary() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+
+        var ptr = firstAddr
+        while true {
+            let iface = ptr.pointee
+            let flags = Int32(iface.ifa_flags)
+            let isUp = (flags & IFF_UP) != 0 && (flags & IFF_RUNNING) != 0
+            if isUp, let addr = iface.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) {
+                let name = String(cString: iface.ifa_name)
+                if name.hasPrefix("utun") || name.hasPrefix("tun") || name.hasPrefix("ppp") || name.hasPrefix("ipsec") {
+                    var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    getnameinfo(addr, socklen_t(addr.pointee.sa_len),
+                                &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
+                    let ip = String(cString: hostname)
+                    if !ip.isEmpty && !ip.hasPrefix("127.") {
+                        return "\(name): \(ip)"
+                    }
+                }
+            }
+            if let next = iface.ifa_next { ptr = next } else { break }
+        }
+        return nil
+    }
 
     static func testConnection(host: String, port: Int, timeout: TimeInterval = 3.0) async -> Bool {
         guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return false }
@@ -76,16 +104,54 @@ final class NetworkPrintClient {
         }
 
         do {
+            try await sendToHostWithProtocolFallback(
+                host: profile.ip, profile: profile, dataURL: dataURL, dataSize: size,
+                jobName: jobName, isCancelled: isCancelled, onProgress: onProgress
+            )
+        } catch PrintError.connectFailed(_) {
+            if profile.hasDistinctVpnIp {
+                let vpnHost = profile.remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+                onProgress(6, "LAN \(profile.ip) không phản hồi, thử in từ xa qua OpenVPN (\(vpnHost))...")
+                do {
+                    try await sendToHostWithProtocolFallback(
+                        host: vpnHost, profile: profile, dataURL: dataURL, dataSize: size,
+                        jobName: jobName, isCancelled: isCancelled, onProgress: onProgress
+                    )
+                    return
+                } catch PrintError.connectFailed(_) {
+                    throw PrintError.connectFailed(
+                        "Không thể kết nối máy in qua LAN (\(profile.ip)) lẫn OpenVPN (\(vpnHost)). "
+                        + "Nếu đang ở ngoài (4G/5G), hãy bật OpenVPN Connect tới router Padavan trước."
+                    )
+                }
+            }
+            throw PrintError.connectFailed(
+                "Không thể kết nối \(profile.ip) (cả LPR:515 và RAW:9100 đều không phản hồi). "
+                + "Hãy kiểm tra máy in đã bật nguồn/cắm USB vào router và iPhone đang cùng Wi-Fi hoặc đã bật OpenVPN."
+            )
+        }
+    }
+
+    private static func sendToHostWithProtocolFallback(
+        host: String,
+        profile: PrinterProfile,
+        dataURL: URL,
+        dataSize: Int64,
+        jobName: String,
+        isCancelled: @escaping () -> Bool,
+        onProgress: @escaping (Int, String) -> Void
+    ) async throws {
+        do {
             if profile.protocol == .lpr {
                 try await sendViaLPR(
-                    host: profile.ip, port: profile.port, queueName: profile.queueName,
-                    dataURL: dataURL, dataSize: size, jobName: jobName,
+                    host: host, port: profile.port, queueName: profile.queueName,
+                    dataURL: dataURL, dataSize: dataSize, jobName: jobName,
                     isCancelled: isCancelled, onProgress: onProgress
                 )
             } else {
                 try await sendViaRAW(
-                    host: profile.ip, port: profile.port,
-                    dataURL: dataURL, dataSize: size,
+                    host: host, port: profile.port,
+                    dataURL: dataURL, dataSize: dataSize,
                     isCancelled: isCancelled, onProgress: onProgress
                 )
             }
@@ -95,24 +161,17 @@ final class NetworkPrintClient {
             let fallbackPort = fallbackIsRaw ? 9100 : 515
             let fallbackName = fallbackIsRaw ? "RAW" : "LPR"
             onProgress(8, "Cổng \(profile.port) không phản hồi, tự động chuyển sang \(fallbackName):\(fallbackPort)...")
-            do {
-                if fallbackIsRaw {
-                    try await sendViaRAW(
-                        host: profile.ip, port: fallbackPort,
-                        dataURL: dataURL, dataSize: size,
-                        isCancelled: isCancelled, onProgress: onProgress
-                    )
-                } else {
-                    try await sendViaLPR(
-                        host: profile.ip, port: fallbackPort, queueName: profile.queueName,
-                        dataURL: dataURL, dataSize: size, jobName: jobName,
-                        isCancelled: isCancelled, onProgress: onProgress
-                    )
-                }
-            } catch PrintError.connectFailed(_) {
-                throw PrintError.connectFailed(
-                    "Không thể kết nối \(profile.ip) (cả LPR:515 và RAW:9100 đều không phản hồi). "
-                    + "Hãy kiểm tra máy in đã bật nguồn/cắm USB vào router và iPhone đang cùng Wi-Fi."
+            if fallbackIsRaw {
+                try await sendViaRAW(
+                    host: host, port: fallbackPort,
+                    dataURL: dataURL, dataSize: dataSize,
+                    isCancelled: isCancelled, onProgress: onProgress
+                )
+            } else {
+                try await sendViaLPR(
+                    host: host, port: fallbackPort, queueName: profile.queueName,
+                    dataURL: dataURL, dataSize: dataSize, jobName: jobName,
+                    isCancelled: isCancelled, onProgress: onProgress
                 )
             }
         }

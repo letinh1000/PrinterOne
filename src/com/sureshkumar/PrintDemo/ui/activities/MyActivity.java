@@ -48,6 +48,7 @@ import com.sureshkumar.PrintDemo.services.PrintOptions;
 import com.sureshkumar.PrintDemo.services.PrintUtility;
 import com.sureshkumar.PrintDemo.services.PrinterConfig;
 import com.sureshkumar.PrintDemo.services.PrinterProfile;
+import com.sureshkumar.PrintDemo.services.VpnHelper;
 import com.sureshkumar.PrintDemo.services.WifiScanner;
 
 import java.io.File;
@@ -93,7 +94,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private Button mBtnScanLan, mBtnTestConnection, mBtnSavePrinter;
     private ProgressBar mPbLanScan;
     private LinearLayout mContainerDiscoveredPrinters, mContainerSavedPrinters;
-    private EditText mEtPrinterName, mEtRouterIp, mEtPort, mEtQueueName;
+    private EditText mEtPrinterName, mEtRouterIp, mEtVpnIp, mEtPort, mEtQueueName;
     private RadioGroup mRgProtocol;
     private RadioButton mRbLpr, mRbRaw;
 
@@ -101,7 +102,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private RadioGroup mRgPrintMode;
     private RadioButton mRbModeBw, mRbModeColor, mRbModeRaw;
     private Button mBtnCopiesMinus, mBtnCopiesPlus, mBtnDownloadAndPrint, mBtnSystemPrintSettings;
-    private TextView mTvCopiesCount;
+    private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanVpnGuide;
+    private TextView mTvCopiesCount, mTvVpnStatus;
 
     // State & Services
     private PrintUtility mPrintUtility;
@@ -194,6 +196,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         mEtPrinterName = (EditText) findViewById(R.id.etPrinterName);
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
+        mEtVpnIp = (EditText) findViewById(R.id.etVpnIp);
         mEtPort = (EditText) findViewById(R.id.etPort);
         mEtQueueName = (EditText) findViewById(R.id.etQueueName);
         mRgProtocol = (RadioGroup) findViewById(R.id.rgProtocol);
@@ -209,6 +212,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mBtnCopiesMinus = (Button) findViewById(R.id.btnCopiesMinus);
         mBtnCopiesPlus = (Button) findViewById(R.id.btnCopiesPlus);
         mTvCopiesCount = (TextView) findViewById(R.id.tvCopiesCount);
+        mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
+        mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
+        mBtnTestVpnPrinter = (Button) findViewById(R.id.btnTestVpnPrinter);
+        mBtnPadavanVpnGuide = (Button) findViewById(R.id.btnPadavanVpnGuide);
         mBtnDownloadAndPrint = (Button) findViewById(R.id.btnDownloadAndPrint);
         mBtnSystemPrintSettings = (Button) findViewById(R.id.btnSystemPrintSettings);
     }
@@ -221,6 +228,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         mEtPrinterName.setText(mActivePrinter.getName());
         mEtRouterIp.setText(mActivePrinter.getIp());
+        mEtVpnIp.setText(mActivePrinter.getRemoteVpnIp());
         mEtPort.setText(String.valueOf(mActivePrinter.getPort()));
         mEtQueueName.setText(mActivePrinter.getQueueName());
         if (mActivePrinter.isLpr()) {
@@ -252,6 +260,16 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         updateNavItem(mIvNavHome, mTvNavHome, index == 0);
         updateNavItem(mIvNavPrinters, mTvNavPrinters, index == 1);
         updateNavItem(mIvNavSettings, mTvNavSettings, index == 2);
+        if (index == 2) {
+            refreshVpnStatusUi();
+        }
+    }
+
+    private void refreshVpnStatusUi() {
+        if (mTvVpnStatus == null) return;
+        boolean connected = VpnHelper.isVpnConnected(this);
+        mTvVpnStatus.setText(VpnHelper.getVpnStatusSummary(this));
+        mTvVpnStatus.setTextColor(connected ? 0xFF15803D : 0xFF64748B);
     }
 
     private void updateNavItem(ImageView icon, TextView label, boolean active) {
@@ -295,9 +313,35 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
                     @Override
                     public void onError(String err2) {
-                        mActivePrinter.setOnline(false);
-                        mViewStatusDot.setBackgroundResource(R.drawable.dot_offline);
-                        mTvHeaderStatus.setText("Offline (Chạm để thử lại)");
+                        // If LAN IP is unreachable, also probe Padavan OpenVPN IP (e.g. 10.8.0.1)
+                        if (primary.hasRemoteVpnIp()) {
+                            final String vpnIp = primary.getRemoteVpnIp();
+                            PrinterConfig vpnCfg = new PrinterConfig(vpnIp, "", primary.getProtocol(), primary.getPort(), primary.getLprQueue(), primary.getPrintMode());
+                            mPrintUtility.testRouterConnection(vpnCfg, new PrintUtility.PrintCallback() {
+                                @Override
+                                public void onStatusUpdate(int progressPercent, String message) {}
+
+                                @Override
+                                public void onSuccess(String message) {
+                                    mActivePrinter.setOnline(true);
+                                    mViewStatusDot.setBackgroundResource(R.drawable.dot_online);
+                                    mTvHeaderStatus.setText("Online qua OpenVPN (" + vpnIp + ")");
+                                }
+
+                                @Override
+                                public void onError(String errVpn) {
+                                    mActivePrinter.setOnline(false);
+                                    mViewStatusDot.setBackgroundResource(R.drawable.dot_offline);
+                                    mTvHeaderStatus.setText(VpnHelper.isVpnConnected(MyActivity.this)
+                                            ? "Offline (Kiểm tra IP OpenVPN / Padavan)"
+                                            : "Offline (Chạm để thử lại hoặc bật OpenVPN)");
+                                }
+                            });
+                        } else {
+                            mActivePrinter.setOnline(false);
+                            mViewStatusDot.setBackgroundResource(R.drawable.dot_offline);
+                            mTvHeaderStatus.setText("Offline (Chạm để thử lại)");
+                        }
                     }
                 });
             }
@@ -505,6 +549,71 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 mActivePrinter.setCopies(mActivePrinter.getCopies() + 1);
                 mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
                 PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
+            }
+        });
+
+        mBtnOpenVpnConnect.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                VpnHelper.openOpenVpnApp(MyActivity.this);
+            }
+        });
+
+        mBtnTestVpnPrinter.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                refreshVpnStatusUi();
+                final String vpnIp = mActivePrinter.getRemoteVpnIp().isEmpty()
+                        ? VpnHelper.DEFAULT_PADAVAN_VPN_IP : mActivePrinter.getRemoteVpnIp();
+                Toast.makeText(MyActivity.this, "Đang kiểm tra máy in qua OpenVPN (" + vpnIp + ")...", Toast.LENGTH_SHORT).show();
+                PrinterConfig vpnCfg = new PrinterConfig(vpnIp, "", mActivePrinter.getProtocol(), mActivePrinter.getPort(),
+                        mActivePrinter.getQueueName(), mActivePrinter.getPrintMode());
+                mPrintUtility.testRouterConnection(vpnCfg, new PrintUtility.PrintCallback() {
+                    @Override public void onStatusUpdate(int progressPercent, String message) {}
+                    @Override
+                    public void onSuccess(String message) {
+                        Toast.makeText(MyActivity.this, "In từ xa OpenVPN sẵn sàng! (" + vpnIp + ":" + mActivePrinter.getPort() + ")", Toast.LENGTH_LONG).show();
+                        checkActivePrinterOnline();
+                    }
+                    @Override
+                    public void onError(String errorMessage) {
+                        int altPort = mActivePrinter.isLpr() ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
+                        String altProto = mActivePrinter.isLpr() ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
+                        PrinterConfig altVpn = new PrinterConfig(vpnIp, "", altProto, altPort,
+                                mActivePrinter.getQueueName(), mActivePrinter.getPrintMode());
+                        mPrintUtility.testRouterConnection(altVpn, new PrintUtility.PrintCallback() {
+                            @Override public void onStatusUpdate(int progressPercent, String message) {}
+                            @Override
+                            public void onSuccess(String message) {
+                                Toast.makeText(MyActivity.this, "OpenVPN OK qua " + altProto + ":" + altPort + " (" + vpnIp + ")!", Toast.LENGTH_LONG).show();
+                                checkActivePrinterOnline();
+                            }
+                            @Override
+                            public void onError(String err2) {
+                                Toast.makeText(MyActivity.this,
+                                        "Chưa kết nối được " + vpnIp + ". Hãy bật OpenVPN Connect tới Padavan trước!",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                });
+            }
+        });
+
+        mBtnPadavanVpnGuide.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(MyActivity.this)
+                        .setTitle("Cấu hình OpenVPN Server (Padavan)")
+                        .setMessage(VpnHelper.getPadavanSetupGuide())
+                        .setPositiveButton("Mở OpenVPN Connect", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                VpnHelper.openOpenVpnApp(MyActivity.this);
+                            }
+                        })
+                        .setNegativeButton("Đóng", null)
+                        .show();
             }
         });
 
@@ -1135,6 +1244,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         if (queue.isEmpty()) queue = PrinterConfig.DEFAULT_LPR_QUEUE;
 
         PrinterProfile p = new PrinterProfile(name, ip, proto, port, queue, mActivePrinter.getPrintMode());
+        p.setRemoteVpnIp(mEtVpnIp != null ? mEtVpnIp.getText().toString().trim() : PrinterConfig.DEFAULT_VPN_IP);
         p.setCopies(mActivePrinter.getCopies());
         return p;
     }

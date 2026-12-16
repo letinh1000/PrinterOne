@@ -88,6 +88,17 @@ final class PrinterStore: ObservableObject {
                 if altOk {
                     self.isOnline = true
                     self.onlineStatusText = "Online qua \(altProto.rawValue):\(altProto.defaultPort) (Cổng \(target.port) đóng)"
+                } else if target.hasDistinctVpnIp {
+                    let vpnIp = target.remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let vpnPrimary = await NetworkPrintClient.testConnection(host: vpnIp, port: target.port, timeout: 3.0)
+                    let vpnAlt = vpnPrimary ? true : await NetworkPrintClient.testConnection(host: vpnIp, port: altProto.defaultPort, timeout: 3.0)
+                    if vpnPrimary || vpnAlt {
+                        self.isOnline = true
+                        self.onlineStatusText = "Online qua OpenVPN (\(vpnIp))"
+                    } else {
+                        self.isOnline = false
+                        self.onlineStatusText = "Offline (Chạm để thử lại hoặc bật OpenVPN)"
+                    }
                 } else {
                     self.isOnline = false
                     self.onlineStatusText = "Offline (Chạm để thử lại)"

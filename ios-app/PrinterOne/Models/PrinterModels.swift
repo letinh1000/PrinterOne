@@ -96,23 +96,72 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
     var id: String = UUID().uuidString
     var name: String
     var ip: String
+    var remoteVpnIp: String = "10.8.0.1"
     var `protocol`: PrinterProtocol
     var port: Int
     var queueName: String
     var colorMode: PrintColorMode
     var copies: Int = 1
 
+    enum CodingKeys: String, CodingKey {
+        case id, name, ip, remoteVpnIp, `protocol`, port, queueName, colorMode, copies
+    }
+
+    init(
+        id: String = UUID().uuidString,
+        name: String,
+        ip: String,
+        remoteVpnIp: String = "10.8.0.1",
+        protocol: PrinterProtocol,
+        port: Int,
+        queueName: String,
+        colorMode: PrintColorMode,
+        copies: Int = 1
+    ) {
+        self.id = id
+        self.name = name
+        self.ip = ip
+        self.remoteVpnIp = remoteVpnIp
+        self.protocol = `protocol`
+        self.port = port
+        self.queueName = queueName
+        self.colorMode = colorMode
+        self.copies = copies
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        name = try c.decode(String.self, forKey: .name)
+        ip = try c.decode(String.self, forKey: .ip)
+        remoteVpnIp = try c.decodeIfPresent(String.self, forKey: .remoteVpnIp) ?? "10.8.0.1"
+        `protocol` = try c.decode(PrinterProtocol.self, forKey: .protocol)
+        port = try c.decode(Int.self, forKey: .port)
+        queueName = try c.decode(String.self, forKey: .queueName)
+        colorMode = try c.decode(PrintColorMode.self, forKey: .colorMode)
+        copies = try c.decodeIfPresent(Int.self, forKey: .copies) ?? 1
+    }
+
+    var hasDistinctVpnIp: Bool {
+        let trimmed = remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && trimmed != ip.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var subtitle: String {
-        if `protocol` == .lpr {
-            return "\(ip):\(port) • LPR (\(queueName))"
+        let base = (`protocol` == .lpr)
+            ? "\(ip):\(port) • LPR (\(queueName))"
+            : "\(ip):\(port) • RAW TCP/IP"
+        if hasDistinctVpnIp {
+            return "\(base) • VPN: \(remoteVpnIp)"
         }
-        return "\(ip):\(port) • RAW TCP/IP"
+        return base
     }
 
     static var defaultCanonG1010: PrinterProfile {
         PrinterProfile(
             name: "Canon G1010 series",
             ip: "192.168.11.10",
+            remoteVpnIp: "10.8.0.1",
             protocol: .raw,
             port: 9100,
             queueName: "LPRServer",

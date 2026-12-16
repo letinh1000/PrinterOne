@@ -542,6 +542,22 @@
                             android:inputType="textUri"
                             android:singleLine="true"/>
 
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="IP qua OpenVPN Padavan (In từ xa 4G/5G, tùy chọn):"
+                            android:textColor="#475569"
+                            android:textSize="12sp"
+                            android:paddingTop="4dp"/>
+
+                    <EditText
+                            android:id="@+id/etVpnIp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="10.8.0.1"
+                            android:inputType="textUri"
+                            android:singleLine="true"/>
+
                     <RadioGroup
                             android:id="@+id/rgProtocol"
                             android:layout_width="match_parent"
@@ -778,6 +794,76 @@
                                 android:textColor="#1A73E8"
                                 android:textStyle="bold"/>
                     </LinearLayout>
+                </LinearLayout>
+
+                <!-- Remote Print via OpenVPN Server (Padavan) Card -->
+                <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_card_tile"
+                        android:elevation="2dp"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:layout_marginBottom="12dp">
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="In từ xa qua OpenVPN Server (Padavan)"
+                            android:textColor="#1E293B"
+                            android:textSize="15sp"
+                            android:textStyle="bold"/>
+
+                    <TextView
+                            android:id="@+id/tvVpnStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="10dp"
+                            android:text="Chưa bật OpenVPN (Bật OpenVPN Connect khi in qua 4G/5G)"
+                            android:textColor="#64748B"
+                            android:textSize="12sp"/>
+
+                    <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                        <Button
+                                android:id="@+id/btnOpenVpnConnect"
+                                android:layout_width="0dp"
+                                android:layout_height="42dp"
+                                android:layout_weight="1"
+                                android:layout_marginRight="6dp"
+                                android:background="@drawable/bg_btn_primary"
+                                android:text="Mở OpenVPN"
+                                android:textColor="#FFFFFF"
+                                android:textAllCaps="false"
+                                android:textStyle="bold"/>
+
+                        <Button
+                                android:id="@+id/btnTestVpnPrinter"
+                                android:layout_width="0dp"
+                                android:layout_height="42dp"
+                                android:layout_weight="1"
+                                android:layout_marginLeft="6dp"
+                                android:background="@drawable/bg_btn_outline"
+                                android:text="Kiểm tra VPN"
+                                android:textColor="#1A73E8"
+                                android:textAllCaps="false"
+                                android:textStyle="bold"/>
+                    </LinearLayout>
+
+                    <Button
+                            android:id="@+id/btnPadavanVpnGuide"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Hướng dẫn bật OpenVPN Server trên Padavan"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
                 </LinearLayout>
 
                 <LinearLayout

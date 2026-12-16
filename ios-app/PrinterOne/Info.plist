@@ -42,6 +42,10 @@
         <string>_printer._tcp</string>
         <string>_ipp._tcp</string>
     </array>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>openvpn</string>
+    </array>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
     <key>UIFileSharingEnabled</key>

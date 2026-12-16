@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 
@@ -27,6 +28,7 @@ struct ContentView: View {
     @State private var pendingRequest: PendingPrintRequest?
     @State private var showQueueSheet = false
     @State private var showQuickNoteSheet = false
+    @State private var showPadavanVpnGuide = false
 
     // Quick Note
     @State private var noteTitle = ""
@@ -35,9 +37,11 @@ struct ContentView: View {
     // Manual Printer Form
     @State private var formName = ""
     @State private var formIp = ""
+    @State private var formVpnIp = "10.8.0.1"
     @State private var formProto: PrinterProtocol = .raw
     @State private var formPort = "9100"
     @State private var formQueue = "LPRServer"
+    @State private var vpnStatusText = "Đang kiểm tra trạng thái OpenVPN..."
     @State private var alertMessage: String?
 
     var body: some View {
@@ -59,6 +63,7 @@ struct ContentView: View {
         }
         .onAppear {
             syncFormWithActivePrinter()
+            refreshVpnStatus()
             printerStore.checkActivePrinterOnline()
         }
         .onChange(of: incomingURL) { newURL in
@@ -109,6 +114,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showQuickNoteSheet) {
             quickNoteSheet
+        }
+        .sheet(isPresented: $showPadavanVpnGuide) {
+            padavanVpnGuideSheet
         }
         .alert("Thông báo", isPresented: Binding(
             get: { alertMessage != nil },
@@ -346,6 +354,9 @@ struct ContentView: View {
             TextField("Địa chỉ IP (VD: 192.168.11.10)", text: $formIp)
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
+            TextField("IP qua OpenVPN Padavan (VD: 10.8.0.1)", text: $formVpnIp)
+                .keyboardType(.numbersAndPunctuation)
+                .textFieldStyle(.roundedBorder)
 
             Picker("Giao thức", selection: $formProto) {
                 ForEach(PrinterProtocol.allCases) { p in
@@ -437,10 +448,12 @@ struct ContentView: View {
 
     private func saveManualPrinterProfile() {
         let ip = formIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        let vpnIp = formVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = formName.trimmingCharacters(in: .whitespacesAndNewlines)
         let profile = PrinterProfile(
             name: name.isEmpty ? "Canon G1010 (\(ip))" : name,
             ip: ip.isEmpty ? "192.168.11.10" : ip,
+            remoteVpnIp: vpnIp,
             protocol: formProto,
             port: Int(formPort) ?? formProto.defaultPort,
             queueName: formQueue.isEmpty ? "LPRServer" : formQueue,
@@ -478,6 +491,25 @@ struct ContentView: View {
                     }
                 ), in: 1...20)
             }
+
+            Section("In từ xa qua OpenVPN Server (Padavan)") {
+                Text(vpnStatusText)
+                    .font(.caption)
+                    .foregroundColor(NetworkPrintClient.activeVpnInterfaceSummary() != nil ? .green : .secondary)
+
+                Button("Mở ứng dụng OpenVPN Connect") {
+                    openOpenVpnApp()
+                }
+
+                Button("Kiểm tra kết nối máy in qua OpenVPN") {
+                    testVpnPrinterConnection()
+                }
+
+                Button("Hướng dẫn bật OpenVPN Server trên Padavan") {
+                    showPadavanVpnGuide = true
+                }
+            }
+            .onAppear { refreshVpnStatus() }
 
             Section("In trực tiếp từ ứng dụng khác trên iOS") {
                 Text("Mở bất kỳ tập tin PDF, Ảnh hoặc văn bản nào trong Tệp (Files), Ảnh (Photos), Safari, Zalo → bấm nút Chia sẻ (Share) → chọn PrinterOne để in ngay.")
@@ -529,12 +561,77 @@ struct ContentView: View {
         }
     }
 
+    private var padavanVpnGuideSheet: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("In từ xa qua 4G/5G bằng OpenVPN tích hợp sẵn trên Padavan")
+                        .font(.headline)
+                    Text("1. Mở trang quản trị router Padavan (VD: http://192.168.11.10) → vào mục VPN Server → bật Enable VPN Server.\n\n2. Chọn OpenVPN (ổn định & bảo mật hơn PPTP/L2TP):\n• Mode: TUN (Router) • Protocol: UDP • Port: 1194\n• Bật 'Allow Clients to Access LAN' để truy cập máy in.\n• Bấm Apply và Generate Certificates.\n\n3. Bật DDNS (DuckDNS / No-IP / Asuscomm) nếu mạng nhà là IP động → Export file .ovpn → sửa dòng 'remote <ten-mien-DDNS> 1194'.\n\n4. Cài OpenVPN Connect trên iPhone/iPad và nhập file .ovpn. Khi ra ngoài (4G/5G), gạt bật OpenVPN Connect.\n\n5. Trong PrinterOne, điền IP OpenVPN là 10.8.0.1 (mặc định của Padavan) hoặc IP LAN. PrinterOne sẽ tự chuyển sang OpenVPN khi không ở nhà!\n\nMẹo MT7620/MT7621: File in chỉ vài trăm KB – vài MB nên chạy rất mượt qua OpenVPN; bật 'Chế độ nhanh 150 DPI' cho PDF nhiều trang.")
+                        .font(.subheadline)
+                        .foregroundColor(.primary)
+                }
+                .padding(18)
+            }
+            .navigationTitle("Hướng dẫn OpenVPN Padavan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Mở OpenVPN") { openOpenVpnApp() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đóng") { showPadavanVpnGuide = false }
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
+
+    private func refreshVpnStatus() {
+        if let iface = NetworkPrintClient.activeVpnInterfaceSummary() {
+            vpnStatusText = "Đang kết nối OpenVPN (\(iface)) • Sẵn sàng in từ xa"
+        } else {
+            vpnStatusText = "Chưa bật OpenVPN (Bật OpenVPN Connect khi in qua 4G/5G từ xa)"
+        }
+    }
+
+    private func openOpenVpnApp() {
+        if let url = URL(string: "openvpn://"), UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url)
+        } else if let storeURL = URL(string: "https://apps.apple.com/app/openvpn-connect/id590379981") {
+            UIApplication.shared.open(storeURL)
+        }
+    }
+
+    private func testVpnPrinterConnection() {
+        refreshVpnStatus()
+        let active = printerStore.activePrinter
+        let vpnIp = active.remoteVpnIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetIp = vpnIp.isEmpty ? "10.8.0.1" : vpnIp
+        Task {
+            let okPrimary = await NetworkPrintClient.testConnection(host: targetIp, port: active.port, timeout: 4.0)
+            if okPrimary {
+                alertMessage = "In từ xa OpenVPN sẵn sàng! Kết nối thành công tới \(targetIp):\(active.port)."
+                printerStore.checkActivePrinterOnline()
+                return
+            }
+            let altPort = active.protocol == .lpr ? 9100 : 515
+            let okAlt = await NetworkPrintClient.testConnection(host: targetIp, port: altPort, timeout: 4.0)
+            if okAlt {
+                alertMessage = "In từ xa OpenVPN sẵn sàng qua cổng \(altPort) (\(targetIp))!"
+                printerStore.checkActivePrinterOnline()
+            } else {
+                alertMessage = "Chưa kết nối được \(targetIp). Hãy bật OpenVPN Connect tới router Padavan trước!"
+            }
+        }
+    }
 
     private func syncFormWithActivePrinter() {
         let p = printerStore.activePrinter
         formName = p.name
         formIp = p.ip
+        formVpnIp = p.remoteVpnIp
         formProto = p.protocol
         formPort = String(p.port)
         formQueue = p.queueName

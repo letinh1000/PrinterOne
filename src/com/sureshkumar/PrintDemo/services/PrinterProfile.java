@@ -19,6 +19,7 @@ public class PrinterProfile {
     private String id;
     private String name;
     private String ip;
+    private String remoteVpnIp; // Optional OpenVPN Padavan IP (e.g., 10.8.0.1) for remote printing
     private String protocol;   // LPR or RAW
     private int port;          // 515 or 9100
     private String queueName;  // LPRServer (for ASUS routers)
@@ -30,6 +31,7 @@ public class PrinterProfile {
         this.id = UUID.randomUUID().toString();
         this.name = "Canon G1010 (ASUS Router)";
         this.ip = PrinterConfig.DEFAULT_ROUTER_IP;
+        this.remoteVpnIp = PrinterConfig.DEFAULT_VPN_IP;
         this.protocol = PrinterConfig.PROTOCOL_LPR;
         this.port = PrinterConfig.DEFAULT_LPR_PORT;
         this.queueName = PrinterConfig.DEFAULT_LPR_QUEUE;
@@ -42,6 +44,7 @@ public class PrinterProfile {
         this.id = UUID.randomUUID().toString();
         this.name = (name != null && !name.trim().isEmpty()) ? name.trim() : ("Printer " + ip);
         this.ip = (ip != null && !ip.trim().isEmpty()) ? ip.trim() : PrinterConfig.DEFAULT_ROUTER_IP;
+        this.remoteVpnIp = PrinterConfig.DEFAULT_VPN_IP;
         this.protocol = PrinterConfig.PROTOCOL_RAW.equalsIgnoreCase(protocol)
                 ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
         this.port = port > 0 ? port : (PrinterConfig.PROTOCOL_RAW.equals(this.protocol)
@@ -62,6 +65,13 @@ public class PrinterProfile {
 
     public String getIp() { return ip; }
     public void setIp(String ip) { this.ip = ip; }
+
+    public String getRemoteVpnIp() {
+        return (remoteVpnIp != null && !remoteVpnIp.trim().isEmpty()) ? remoteVpnIp.trim() : "";
+    }
+    public void setRemoteVpnIp(String remoteVpnIp) {
+        this.remoteVpnIp = (remoteVpnIp != null) ? remoteVpnIp.trim() : "";
+    }
 
     public String getProtocol() { return protocol; }
     public void setProtocol(String protocol) { this.protocol = protocol; }
@@ -86,14 +96,18 @@ public class PrinterProfile {
     }
 
     public PrinterConfig toPrinterConfig() {
-        return new PrinterConfig(ip, protocol, port, queueName, printMode);
+        return new PrinterConfig(ip, getRemoteVpnIp(), protocol, port, queueName, printMode);
     }
 
     public String getSubtitle() {
-        if (isLpr()) {
-            return ip + ":" + port + " • LPR (" + queueName + ")";
+        String base = isLpr()
+                ? (ip + ":" + port + " • LPR (" + queueName + ")")
+                : (ip + ":" + port + " • RAW TCP/IP");
+        String vpn = getRemoteVpnIp();
+        if (!vpn.isEmpty() && !vpn.equals(ip)) {
+            return base + " • VPN: " + vpn;
         }
-        return ip + ":" + port + " • RAW TCP/IP";
+        return base;
     }
 
     // ---- Repository helpers backed by SharedPreferences ----
