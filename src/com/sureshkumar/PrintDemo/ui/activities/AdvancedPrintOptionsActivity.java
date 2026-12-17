@@ -112,9 +112,10 @@ public class AdvancedPrintOptionsActivity extends Activity {
                 new String[]{
                         PrintOptions.getDitherName(PrintOptions.DITHER_FLOYD_STEINBERG),
                         PrintOptions.getDitherName(PrintOptions.DITHER_ORDERED_BAYER),
-                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD)
+                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_PHOTO_JJN)
                 }));
-        spDither.setSelection(Math.max(0, Math.min(2, initDither)));
+        spDither.setSelection(Math.max(0, Math.min(3, initDither)));
         root.addView(spDither);
 
         // 4. Brightness SeekBar (-40 to +40)

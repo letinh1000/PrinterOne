@@ -772,15 +772,17 @@ public class CanonG1010RasterEncoder {
             final int bright = (opts != null) ? opts.brightness : 0;
             final int dark = (opts != null) ? opts.darkness : 0;
             final int cont = (opts != null) ? opts.contrast : 0;
-            final boolean photoEnh = (opts == null) || opts.photoColorEnhance;
+            final boolean photoEnh = (dMode == PrintOptions.DITHER_PHOTO_JJN)
+                    || (opts != null && opts.photoColorEnhance);
 
             boolean nativeOk = true;
             for (int y = 0; y < srcH; y += stripeRows) {
                 checkCancelled(cancelFlag);
                 int rows = Math.min(stripeRows, srcH - y);
+                boolean isLastStripe = (y + rows >= srcH);
                 bitmap.getPixels(stripePixels, 0, srcW, 0, y, srcW, rows);
                 byte[] encoded = NativePrintEngine.encodeCanonStripeOrNull(
-                        stripePixels, srcW, rows, y, PRINTER_WIDTH_PX, renderScale,
+                        stripePixels, srcW, rows, y, isLastStripe, PRINTER_WIDTH_PX, renderScale,
                         colorMode, dMode, bright, dark, cont, photoEnh, errState);
                 if (encoded == null) {
                     nativeOk = false;

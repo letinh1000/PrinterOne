@@ -5,7 +5,7 @@ use jni::sys::{jboolean, jbyteArray, jint, jlong, jstring};
 use jni::JNIEnv;
 
 use crate::color_photo::{encode_canon_raster_bands, CanonEncodeConfig};
-use crate::fast_transport::stream_file_raw_tcp;
+use crate::fast_transport::{stream_file_raw_tcp, StreamError};
 use crate::heavy_file::inspect_heavy_file;
 
 #[no_mangle]
@@ -13,7 +13,7 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let info = "Rust NDK Core v3.2 (Color Photo JJN+GCR + PackBits + 256KB Native TCP)";
+    let info = "Rust NDK Core v3.2 (Clean UCR + 32KB Paced TCP + PackBits)";
     match env.new_string(info) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -28,6 +28,7 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
     src_w: jint,
     src_h: jint,
     y_offset: jint,
+    is_last_stripe: jboolean,
     printer_width_px: jint,
     render_scale: jint,
     color_mode: jboolean,
@@ -73,6 +74,7 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
         src_w.max(0) as usize,
         src_h.max(0) as usize,
         y_offset.max(0) as usize,
+        is_last_stripe != 0,
         cfg,
         err_state.as_deref_mut(),
     );
@@ -107,7 +109,8 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
 
     match stream_file_raw_tcp(&path_str, &host_str, port.clamp(1, 65535) as u16, timeout_ms.max(2000) as u64) {
         Ok(bytes) => bytes as jlong,
-        Err(_) => -3,
+        Err(StreamError::ConnectFailed(_)) => -10,
+        Err(StreamError::MidStreamFailed(_)) => -20,
     }
 }
 

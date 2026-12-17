@@ -261,7 +261,6 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             } catch (Exception ignored) {}
         }
         PrinterUiController.bindEngineStatusView((TextView) findViewById(R.id.tvNativeEngineStatus));
-        PrinterUiController.bindPhotoEnhanceCheckbox(this, (CheckBox) findViewById(R.id.cbPhotoColorEnhance));
 
         mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
         mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
@@ -1115,7 +1114,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         opts.autoRotate = (opts.orientation == PrintOptions.ORIENTATION_AUTO);
                         opts.scaleMode = spScale.getSelectedItemPosition();
                         opts.ditherMode = spDither.getSelectedItemPosition();
-                        opts.photoColorEnhance = PrinterUiController.isPhotoColorEnhanceEnabled(MyActivity.this);
+                        opts.photoColorEnhance = (opts.ditherMode == PrintOptions.DITHER_PHOTO_JJN);
                         opts.brightness = sbBrightness.getProgress() - 40;
                         opts.darkness = sbDarkness.getProgress() - 30;
                         opts.contrast = sbContrast.getProgress() - 30;
@@ -1232,7 +1231,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         opts.scaleMode = spMultiScale.getSelectedItemPosition();
                         opts.nupBorder = cbNupBorder.isChecked();
                         opts.ditherMode = spDither.getSelectedItemPosition();
-                        opts.photoColorEnhance = PrinterUiController.isPhotoColorEnhanceEnabled(MyActivity.this);
+                        opts.photoColorEnhance = (opts.ditherMode == PrintOptions.DITHER_PHOTO_JJN);
                         PrintJobManager.getInstance().enqueueMultipleImages(MyActivity.this, uris, config, opts);
                         Toast.makeText(MyActivity.this, "Đã đưa " + uris.size() + " ảnh vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();
                     }

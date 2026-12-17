@@ -324,11 +324,18 @@ public class LprPrintClient {
                                   AtomicBoolean cancelFlag, ProgressListener listener) throws IOException {
         long dataLength = dataFile.length();
         checkCancelled(cancelFlag);
-        // Fast native Rust 256 KiB zero-GC TCP streaming path
+        // Fast native Rust 32 KiB paced TCP streaming path (zero GC, router-friendly flow control)
         notifyProgress(listener, 10, "Đang truyền RAW tốc độ cao (Rust NDK • " + formatSize(dataLength) + ")...");
-        if (PrintWorkflowCoordinator.tryNativeRawTcpStream(dataFile, host, port, CONNECT_TIMEOUT_MS)) {
-            notifyProgress(listener, 100, "Đã truyền xong qua Rust NDK (" + formatSize(dataLength) + ")!");
+        long startNs = System.nanoTime();
+        long nativeResult = PrintWorkflowCoordinator.streamRawTcpWithStatus(dataFile, host, port, CONNECT_TIMEOUT_MS);
+        if (nativeResult >= 0L) {
+            double sec = Math.max(0.05, (System.nanoTime() - startNs) / 1e9);
+            String speed = formatSize((long) (nativeResult / sec)) + "/s";
+            notifyProgress(listener, 100, "Đã truyền xong qua Rust NDK (" + formatSize(dataLength) + " • " + speed + ")!");
             return;
+        }
+        if (nativeResult == PrintWorkflowCoordinator.STREAM_MID_ERROR) {
+            throw new IOException("Kết nối tới máy in " + host + ":" + port + " bị gián đoạn giữa chừng (không tự gửi lặp để tránh in trang thừa).");
         }
         Socket socket = null;
         InputStream fileIn = null;

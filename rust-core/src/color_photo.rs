@@ -288,6 +288,7 @@ pub fn encode_canon_raster_bands(
     src_w: usize,
     src_h: usize,
     y_offset: usize,
+    is_last_stripe: bool,
     cfg: CanonEncodeConfig,
     err_state: Option<&mut [i32]>,
 ) -> Vec<u8> {
@@ -579,7 +580,9 @@ pub fn encode_canon_raster_bands(
         src_y += src_band_rows;
     }
 
-    if pending_skip_lines > 0 {
+    // Only flush trailing blank bands between stripes; never on the final stripe
+    // before Form Feed (0x0C), otherwise Canon G1010 may advance past page bottom and eject a blank sheet.
+    if !is_last_stripe && pending_skip_lines > 0 {
         write_vertical_skip(&mut out, pending_skip_lines);
     }
 
@@ -643,10 +646,10 @@ mod tests {
             contrast: 0,
             photo_enhance: true,
         };
-        let full = encode_canon_raster_bands(&argb, w, h, 0, cfg, None);
+        let full = encode_canon_raster_bands(&argb, w, h, 0, true, cfg, None);
         let mut err_state = vec![0i32; 12 * (w + 4)];
-        let mut part1 = encode_canon_raster_bands(&argb[..w * 8], w, 8, 0, cfg, Some(&mut err_state));
-        let part2 = encode_canon_raster_bands(&argb[w * 8..], w, 8, 8, cfg, Some(&mut err_state));
+        let mut part1 = encode_canon_raster_bands(&argb[..w * 8], w, 8, 0, false, cfg, Some(&mut err_state));
+        let part2 = encode_canon_raster_bands(&argb[w * 8..], w, 8, 8, true, cfg, Some(&mut err_state));
         part1.extend_from_slice(&part2);
         assert_eq!(full, part1);
     }

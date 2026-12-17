@@ -1,36 +1,58 @@
-//! High-speed native TCP printer streamer for RAW (9100) and LPR (515).
+//! High-speed native TCP printer streamer for RAW (9100).
 //!
-//! Uses 256 KiB streaming buffers, TCP_NODELAY, and non-blocking back-channel draining
-//! to prevent p910nd / ASUS / Padavan router stalls during multi-megabyte print jobs.
+//! Tuned specifically for ASUS / Padavan `p910nd` routers and network printers:
+//! - 32 KiB streaming chunks (optimal for Wi-Fi MTU & small router USB buffers)
+//! - 120s write timeout to survive slow color inkjet USB backpressure without aborting
+//! - Continuous non-blocking back-channel drain to prevent TCP RST mid-page
+//! - Distinguishes connect failure (0 bytes sent -> safe to fallback) from mid-stream error
+//!   (>0 bytes sent -> never re-sends a duplicate job / blank page!)
 
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-const STREAM_CHUNK_SIZE: usize = 256 * 1024;
+const STREAM_CHUNK_SIZE: usize = 32 * 1024;
 
-/// Streams a local file directly to a RAW TCP printer (e.g. port 9100) at native wire speed.
+#[derive(Debug)]
+pub enum StreamError {
+    /// Failed before transmitting any print bytes (safe to try fallback protocol/endpoint)
+    ConnectFailed(io::Error),
+    /// Failed after transmitting >0 bytes (do NOT blindly resend duplicate job)
+    MidStreamFailed(io::Error),
+}
+
+/// Streams a local file directly to a RAW TCP printer (e.g. port 9100).
 /// Returns total bytes transmitted on success.
 pub fn stream_file_raw_tcp(
     file_path: &str,
     host: &str,
     port: u16,
     connect_timeout_ms: u64,
-) -> io::Result<u64> {
-    let mut file = File::open(file_path)?;
+) -> Result<u64, StreamError> {
+    let mut file = File::open(file_path).map_err(StreamError::ConnectFailed)?;
 
     let addr = format!("{}:{}", host, port)
-        .to_socket_addrs()?
+        .to_socket_addrs()
+        .map_err(StreamError::ConnectFailed)?
         .next()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Cannot resolve printer host"))?;
+        .ok_or_else(|| {
+            StreamError::ConnectFailed(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Cannot resolve printer host",
+            ))
+        })?;
 
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(connect_timeout_ms.max(2000)))?;
+    let mut stream = TcpStream::connect_timeout(
+        &addr,
+        Duration::from_millis(connect_timeout_ms.max(2000)),
+    )
+    .map_err(StreamError::ConnectFailed)?;
+
     let _ = stream.set_nodelay(true);
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(120)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
 
-    // Clone socket handle for non-blocking drain of bidirectional printer status bytes
     let mut drain_sock = stream.try_clone().ok();
     if let Some(ref ds) = drain_sock {
         let _ = ds.set_nonblocking(true);
@@ -41,11 +63,23 @@ pub fn stream_file_raw_tcp(
     let mut total_sent: u64 = 0;
 
     loop {
-        let n = file.read(&mut buf)?;
+        let n = file.read(&mut buf).map_err(|e| {
+            if total_sent == 0 {
+                StreamError::ConnectFailed(e)
+            } else {
+                StreamError::MidStreamFailed(e)
+            }
+        })?;
         if n == 0 {
             break;
         }
-        stream.write_all(&buf[..n])?;
+        stream.write_all(&buf[..n]).map_err(|e| {
+            if total_sent == 0 {
+                StreamError::ConnectFailed(e)
+            } else {
+                StreamError::MidStreamFailed(e)
+            }
+        })?;
         total_sent += n as u64;
 
         // Drain any back-channel status bytes so router TCP receive window never blocks
@@ -58,15 +92,19 @@ pub fn stream_file_raw_tcp(
         }
     }
 
-    stream.flush()?;
+    stream.flush().map_err(StreamError::MidStreamFailed)?;
     let _ = stream.shutdown(Shutdown::Write);
 
-    // Brief final drain so p910nd finishes flushing USB buffer cleanly
+    // Gracefully drain back-channel up to 1.5s until router closes cleanly (avoids TCP RST)
     if let Some(ref mut ds) = drain_sock {
-        for _ in 0..3 {
+        let deadline = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < deadline {
             match ds.read(&mut drain_buf) {
-                Ok(0) => break,
+                Ok(0) => break, // Clean EOF from printer/router
                 Ok(_) => continue,
+                Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(40));
+                }
                 Err(_) => break,
             }
         }

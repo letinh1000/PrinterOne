@@ -72,7 +72,7 @@ public class PrintOptions implements Serializable {
     public int photosPerPage = 1; // 1, 2, or 4 (N-up)
     public boolean nupBorder = false; // Draw thin frame border around each N-up cell
     public boolean fastLowMemMode = false; // true = 150 DPI (4x scale), false = 300 DPI (2x scale)
-    public boolean photoColorEnhance = true; // Rust perceptual photo enhancement (Vibrance + Smooth GCR + JJN)
+    public boolean photoColorEnhance = false; // Enabled automatically when DITHER_PHOTO_JJN is chosen
 
     public PrintOptions() {
     }
@@ -141,8 +141,8 @@ public class PrintOptions implements Serializable {
     public static String getDitherName(int mode) {
         if (mode == DITHER_ORDERED_BAYER) return "Ordered Bayer (Nhanh)";
         if (mode == DITHER_THRESHOLD) return "Threshold (Văn bản sắc nét)";
-        if (mode == DITHER_PHOTO_JJN) return "In ảnh màu mịn (Rust JJN + GCR)";
-        return "Floyd-Steinberg (Mịn nhất)";
+        if (mode == DITHER_PHOTO_JJN) return "In ảnh màu sáng đẹp (Rust Clean UCR + Gamma)";
+        return "Mặc định (Floyd-Steinberg chuẩn)";
     }
 
     public static String getPageFilterName(int filter) {
