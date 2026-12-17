@@ -479,7 +479,12 @@
                     <Button
                             android:id="@+id/btnAddHpPrinter"
                             android:layout_width="match_parent"
-                            android:layout_height="44dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="44dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp"
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_btn_outline"
                             android:text="+ Thêm máy in HP theo địa chỉ IP (VD: HP M402dw)"
@@ -536,6 +541,19 @@
                             android:layout_height="wrap_content"
                             android:hint="Canon G1010 series"
                             android:singleLine="true"/>
+
+                    <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Kiểu máy in &amp; Chế độ in (Driver):"
+                            android:textColor="#475569"
+                            android:textSize="12sp"
+                            android:paddingTop="4dp"/>
+
+                    <Spinner
+                            android:id="@+id/spFormPrintMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"/>
 
                     <TextView
                             android:layout_width="match_parent"
@@ -776,7 +794,7 @@
                     <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Chế độ in &amp; Chất lượng (Canon G1010)"
+                            android:text="Chế độ in &amp; Kiểu máy in (Canon / HP)"
                             android:textColor="#1E293B"
                             android:textSize="15sp"
                             android:textStyle="bold"
@@ -921,7 +939,12 @@
                     <Button
                             android:id="@+id/btnPadavanNgrokGuide"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="42dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp"
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_btn_outline"
                             android:text="Hướng dẫn Ngrok TCP trên Padavan (Không cần VPN)"
@@ -932,7 +955,12 @@
                     <Button
                             android:id="@+id/btnPadavanVpnGuide"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
+                            android:layout_height="wrap_content"
+                            android:minHeight="42dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp"
                             android:layout_marginTop="6dp"
                             android:background="@drawable/bg_btn_outline"
                             android:text="Hướng dẫn bật OpenVPN Server trên Padavan"

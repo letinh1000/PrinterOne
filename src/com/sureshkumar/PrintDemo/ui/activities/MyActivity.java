@@ -96,6 +96,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private LinearLayout mContainerDiscoveredPrinters, mContainerSavedPrinters;
     private EditText mEtPrinterName, mEtRouterIp, mEtVpnIp, mEtVpnPort, mEtPort, mEtQueueName;
     private CheckBox mCbRemoteEnabled;
+    private Spinner mSpFormPrintMode;
     private RadioGroup mRgProtocol;
     private RadioButton mRbLpr, mRbRaw;
 
@@ -197,6 +198,14 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mContainerSavedPrinters = (LinearLayout) findViewById(R.id.containerSavedPrinters);
 
         mEtPrinterName = (EditText) findViewById(R.id.etPrinterName);
+        mSpFormPrintMode = (Spinner) findViewById(R.id.spFormPrintMode);
+        mSpFormPrintMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{
+                        "Canon G1010 - Đen trắng (Tốc độ cao)",
+                        "Canon G1010 - In màu (CMYK)",
+                        "HP LaserJet / IP Printer (M402dw - PDF/PJL)",
+                        "Raw Pass-through (File .prn / dữ liệu thô)"
+                }));
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
         mEtVpnIp = (EditText) findViewById(R.id.etVpnIp);
         mEtVpnPort = (EditText) findViewById(R.id.etVpnPort);
@@ -250,12 +259,16 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         String mode = mActivePrinter.getPrintMode();
         if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mode)) {
             mRbModeColor.setChecked(true);
+            mSpFormPrintMode.setSelection(1);
         } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mode)) {
             mRbModeHp.setChecked(true);
+            mSpFormPrintMode.setSelection(2);
         } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
             mRbModeRaw.setChecked(true);
+            mSpFormPrintMode.setSelection(3);
         } else {
             mRbModeBw.setChecked(true);
+            mSpFormPrintMode.setSelection(0);
         }
         mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
 
@@ -1264,7 +1277,16 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         String queue = mEtQueueName.getText().toString().trim();
         if (queue.isEmpty()) queue = PrinterConfig.DEFAULT_LPR_QUEUE;
 
-        PrinterProfile p = new PrinterProfile(name, ip, proto, port, queue, mActivePrinter.getPrintMode());
+        String selectedMode = PrinterConfig.MODE_CANON_G1010_BW;
+        if (mSpFormPrintMode != null) {
+            int pos = mSpFormPrintMode.getSelectedItemPosition();
+            if (pos == 1) selectedMode = PrinterConfig.MODE_CANON_G1010_COLOR;
+            else if (pos == 2) selectedMode = PrinterConfig.MODE_HP_PDF_DIRECT;
+            else if (pos == 3) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
+        } else {
+            selectedMode = mActivePrinter.getPrintMode();
+        }
+        PrinterProfile p = new PrinterProfile(name, ip, proto, port, queue, selectedMode);
         String enteredRemote = mEtVpnIp != null ? mEtVpnIp.getText().toString().trim() : "";
         p.setRemoteVpnIp(enteredRemote);
         p.setNgrokEndpoint(mActivePrinter.getNgrokEndpoint());

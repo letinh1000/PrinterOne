@@ -51,6 +51,7 @@ struct ContentView: View {
 
     // Manual Printer Form
     @State private var formName = ""
+    @State private var formColorMode: PrintColorMode = .bw
     @State private var formIp = ""
     @State private var formVpnIp = "10.8.0.1"
     @State private var formVpnPort = ""
@@ -393,7 +394,21 @@ struct ContentView: View {
     private var manualPrinterFormCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Thêm / Cấu hình máy in IP thủ công").font(.subheadline.bold())
-            TextField("Tên máy in (VD: Canon G1010)", text: $formName).textFieldStyle(.roundedBorder)
+            TextField("Tên máy in (VD: Canon G1010 / HP M402dw)", text: $formName).textFieldStyle(.roundedBorder)
+
+            HStack {
+                Text("Kiểu máy in:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Picker("Kiểu máy in", selection: $formColorMode) {
+                    ForEach(PrintColorMode.allCases) { m in
+                        Text(m.displayName).tag(m)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
             TextField("Địa chỉ IP (VD: 192.168.11.10)", text: $formIp)
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
@@ -528,7 +543,7 @@ struct ContentView: View {
             protocol: formProto,
             port: Int(formPort) ?? formProto.defaultPort,
             queueName: formQueue.isEmpty ? "LPRServer" : formQueue,
-            colorMode: existing.colorMode,
+            colorMode: formColorMode,
             copies: existing.copies
         )
         printerStore.upsertAndSelect(profile)
@@ -539,7 +554,7 @@ struct ContentView: View {
 
     private var settingsTab: some View {
         Form {
-            Section("Chế độ in mặc định (Canon G1010)") {
+            Section("Chế độ in & Kiểu máy in (Canon / HP)") {
                 Picker("Chế độ màu", selection: Binding(
                     get: { printerStore.activePrinter.colorMode },
                     set: { newMode in
@@ -839,6 +854,7 @@ struct ContentView: View {
     private func syncFormWithActivePrinter() {
         let p = printerStore.activePrinter
         formName = p.name
+        formColorMode = p.colorMode
         formIp = p.ip
         formVpnIp = p.remoteVpnIp
         formVpnPort = p.remotePort > 0 ? String(p.remotePort) : ""
