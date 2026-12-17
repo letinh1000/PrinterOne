@@ -554,30 +554,6 @@ struct ContentView: View {
 
     private var settingsTab: some View {
         Form {
-            Section("Chế độ in & Kiểu máy in (Canon / HP)") {
-                Picker("Chế độ màu", selection: Binding(
-                    get: { printerStore.activePrinter.colorMode },
-                    set: { newMode in
-                        var p = printerStore.activePrinter
-                        p.colorMode = newMode
-                        printerStore.upsertAndSelect(p)
-                    }
-                )) {
-                    ForEach(PrintColorMode.allCases) { m in
-                        Text(m.displayName).tag(m)
-                    }
-                }
-
-                Stepper("Số bản in mặc định: \(printerStore.activePrinter.copies)", value: Binding(
-                    get: { printerStore.activePrinter.copies },
-                    set: { val in
-                        var p = printerStore.activePrinter
-                        p.copies = val
-                        printerStore.upsertAndSelect(p)
-                    }
-                ), in: 1...20)
-            }
-
             Section("In từ xa qua Internet (Ngrok TCP & OpenVPN Padavan)") {
                 Text(vpnStatusText)
                     .font(.caption)

@@ -101,11 +101,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private RadioButton mRbLpr, mRbRaw;
 
     // Settings tab
-    private RadioGroup mRgPrintMode;
-    private RadioButton mRbModeBw, mRbModeColor, mRbModeHp, mRbModeRaw;
-    private Button mBtnCopiesMinus, mBtnCopiesPlus, mBtnDownloadAndPrint, mBtnSystemPrintSettings;
+    private Button mBtnDownloadAndPrint, mBtnSystemPrintSettings;
     private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanNgrokGuide, mBtnPadavanVpnGuide;
-    private TextView mTvCopiesCount, mTvVpnStatus;
+    private TextView mTvVpnStatus;
 
     // State & Services
     private PrintUtility mPrintUtility;
@@ -218,14 +216,6 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mBtnTestConnection = (Button) findViewById(R.id.btnTestConnection);
         mBtnSavePrinter = (Button) findViewById(R.id.btnSavePrinter);
 
-        mRgPrintMode = (RadioGroup) findViewById(R.id.rgPrintMode);
-        mRbModeBw = (RadioButton) findViewById(R.id.rbModeBw);
-        mRbModeColor = (RadioButton) findViewById(R.id.rbModeColor);
-        mRbModeHp = (RadioButton) findViewById(R.id.rbModeHp);
-        mRbModeRaw = (RadioButton) findViewById(R.id.rbModeRaw);
-        mBtnCopiesMinus = (Button) findViewById(R.id.btnCopiesMinus);
-        mBtnCopiesPlus = (Button) findViewById(R.id.btnCopiesPlus);
-        mTvCopiesCount = (TextView) findViewById(R.id.tvCopiesCount);
         mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
         mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
         mBtnTestVpnPrinter = (Button) findViewById(R.id.btnTestVpnPrinter);
@@ -258,19 +248,14 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         String mode = mActivePrinter.getPrintMode();
         if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mode)) {
-            mRbModeColor.setChecked(true);
             mSpFormPrintMode.setSelection(1);
         } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mode)) {
-            mRbModeHp.setChecked(true);
             mSpFormPrintMode.setSelection(2);
         } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
-            mRbModeRaw.setChecked(true);
             mSpFormPrintMode.setSelection(3);
         } else {
-            mRbModeBw.setChecked(true);
             mSpFormPrintMode.setSelection(0);
         }
-        mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
 
         renderSavedPrintersList();
     }
@@ -574,37 +559,6 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         });
 
         // Settings Tab
-        mRgPrintMode.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(RadioGroup group, int checkedId) {
-                String mode = PrinterConfig.MODE_CANON_G1010_BW;
-                if (checkedId == R.id.rbModeColor) mode = PrinterConfig.MODE_CANON_G1010_COLOR;
-                else if (checkedId == R.id.rbModeHp) mode = PrinterConfig.MODE_HP_PDF_DIRECT;
-                else if (checkedId == R.id.rbModeRaw) mode = PrinterConfig.MODE_RAW_PASSTHROUGH;
-                mActivePrinter.setPrintMode(mode);
-                PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
-                loadActivePrinterToUi();
-            }
-        });
-
-        mBtnCopiesMinus.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mActivePrinter.setCopies(mActivePrinter.getCopies() - 1);
-                mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
-                PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
-            }
-        });
-
-        mBtnCopiesPlus.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mActivePrinter.setCopies(mActivePrinter.getCopies() + 1);
-                mTvCopiesCount.setText(String.valueOf(mActivePrinter.getCopies()));
-                PrinterProfile.upsertAndSelect(MyActivity.this, mActivePrinter);
-            }
-        });
-
         mBtnOpenVpnConnect.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
