@@ -14,6 +14,7 @@ import java.nio.charset.Charset;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import com.sureshkumar.PrintDemo.kotlin.PrintWorkflowCoordinator;
 
 /**
  * Network print client supporting:
@@ -322,6 +323,13 @@ public class LprPrintClient {
     public static void sendViaRaw(String host, int port, File dataFile,
                                   AtomicBoolean cancelFlag, ProgressListener listener) throws IOException {
         long dataLength = dataFile.length();
+        checkCancelled(cancelFlag);
+        // Fast native Rust 256 KiB zero-GC TCP streaming path
+        notifyProgress(listener, 10, "Đang truyền RAW tốc độ cao (Rust NDK • " + formatSize(dataLength) + ")...");
+        if (PrintWorkflowCoordinator.tryNativeRawTcpStream(dataFile, host, port, CONNECT_TIMEOUT_MS)) {
+            notifyProgress(listener, 100, "Đã truyền xong qua Rust NDK (" + formatSize(dataLength) + ")!");
+            return;
+        }
         Socket socket = null;
         InputStream fileIn = null;
         Thread drainThread = null;

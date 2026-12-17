@@ -51,6 +51,7 @@ import com.sureshkumar.PrintDemo.services.PrintUtility;
 import com.sureshkumar.PrintDemo.services.PrinterConfig;
 import com.sureshkumar.PrintDemo.services.PrinterProfile;
 import com.sureshkumar.PrintDemo.services.VpnHelper;
+import com.sureshkumar.PrintDemo.kotlin.PrinterUiController;
 import com.sureshkumar.PrintDemo.services.WifiScanner;
 
 import java.io.File;
@@ -259,6 +260,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 }
             } catch (Exception ignored) {}
         }
+        PrinterUiController.bindEngineStatusView((TextView) findViewById(R.id.tvNativeEngineStatus));
+        PrinterUiController.bindPhotoEnhanceCheckbox(this, (CheckBox) findViewById(R.id.cbPhotoColorEnhance));
 
         mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
         mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
@@ -978,7 +981,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 new String[]{
                         PrintOptions.getDitherName(PrintOptions.DITHER_FLOYD_STEINBERG),
                         PrintOptions.getDitherName(PrintOptions.DITHER_ORDERED_BAYER),
-                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD)
+                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_PHOTO_JJN)
                 }));
         root.addView(spDither);
 
@@ -1111,6 +1115,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         opts.autoRotate = (opts.orientation == PrintOptions.ORIENTATION_AUTO);
                         opts.scaleMode = spScale.getSelectedItemPosition();
                         opts.ditherMode = spDither.getSelectedItemPosition();
+                        opts.photoColorEnhance = PrinterUiController.isPhotoColorEnhanceEnabled(MyActivity.this);
                         opts.brightness = sbBrightness.getProgress() - 40;
                         opts.darkness = sbDarkness.getProgress() - 30;
                         opts.contrast = sbContrast.getProgress() - 30;
@@ -1200,7 +1205,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 new String[]{
                         PrintOptions.getDitherName(PrintOptions.DITHER_FLOYD_STEINBERG),
                         PrintOptions.getDitherName(PrintOptions.DITHER_ORDERED_BAYER),
-                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD)
+                        PrintOptions.getDitherName(PrintOptions.DITHER_THRESHOLD),
+                        PrintOptions.getDitherName(PrintOptions.DITHER_PHOTO_JJN)
                 }));
         root.addView(spDither);
 
@@ -1226,6 +1232,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         opts.scaleMode = spMultiScale.getSelectedItemPosition();
                         opts.nupBorder = cbNupBorder.isChecked();
                         opts.ditherMode = spDither.getSelectedItemPosition();
+                        opts.photoColorEnhance = PrinterUiController.isPhotoColorEnhanceEnabled(MyActivity.this);
                         PrintJobManager.getInstance().enqueueMultipleImages(MyActivity.this, uris, config, opts);
                         Toast.makeText(MyActivity.this, "Đã đưa " + uris.size() + " ảnh vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();
                     }

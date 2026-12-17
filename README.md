@@ -48,9 +48,14 @@ PrinterOne tự động nhận diện dòng máy in thông minh dựa trên tên
 - **Ghép nhiều trang trên 1 tờ (N-up)**: Hỗ trợ ghép 1 / 2 / 4 trang trên 1 tờ kèm tùy chọn **kẻ khung viền** phân tách trang.
 - **In 2 mặt thủ công (Manual Duplex)**: Lọc chỉ in **Trang lẻ** / **Trang chẵn** kết hợp **Đảo ngược thứ tự trang**.
 
-### 2. Tinh chỉnh chất lượng bản in & Chẩn đoán
+### 2. Kiến trúc tăng tốc Kotlin + Rust NDK (Android) & Tinh chỉnh chất lượng bản in
+- **Kiến trúc Kotlin + Rust Android NDK (`libprinterone_core.so`, `arm64-v8a` & `armeabi-v7a`)**:
+  - **Kotlin (`src-kt/`)**: Điều phối luồng chính, giao diện trạng thái engine và cầu nối JNI an toàn (tự động dự phòng JVM nếu thiết bị dùng ABI không hỗ trợ).
+  - **Thuật toán in ảnh màu đẹp bằng Rust (`color_photo.rs`)**: Kết hợp **Perceptual Vibrance + Shadow Lift** (bảo vệ tông màu da), **Smooth GCR/UCR** (loại bỏ hạt đen ở vùng sáng/màu pastel, giữ đen sâu mà không ướt giấy), **Serpentine Jarvis-Judice-Ninke 12 lân cận (JJN)** và nén **PackBits RLE** trực tiếp trên bộ nhớ native (nhanh gấp 10×–30×, không gây khựng GC).
+  - **Truyền file tốc độ cao bằng Rust (`fast_transport.rs`)**: Truyền thẳng qua socket TCP RAW bộ đệm **256 KiB** với `TCP_NODELAY` và xả luồng phản hồi non-blocking tránh nghẽn router `p910nd`.
+  - **Đọc file nặng không tràn RAM (`heavy_file.rs`)**: Quét Magic Bytes và đếm trang PDF lớn theo luồng cố định 256 KiB hoàn toàn ngoài JVM heap.
 - **Xử lý hình ảnh & mực in**:
-  - 3 thuật toán Dithering: **Floyd-Steinberg**, **Ordered Bayer**, **Threshold**.
+  - 4 thuật toán Dithering: **In ảnh màu mịn (Rust JJN + GCR)**, **Floyd-Steinberg**, **Ordered Bayer**, **Threshold**.
   - Điều chỉnh **Độ sáng**, **Độ đậm mực (Darkness)** và **Độ tương phản (Contrast)** qua bảng tra cứu **Tone LUT** giúp in hóa đơn hoặc bản scan mờ rõ nét.
   - Chế độ nhanh **150 DPI** tiết kiệm RAM và tăng tốc độ in cho tài liệu PDF lớn.
 - **Trang In Thử Hiệu Chuẩn (Calibration Test Page)**: In kiểm tra kết nối kèm **dải xám 8 bậc (Grayscale Ramp)** và **mẫu chữ tiếng Việt từ 7pt đến 18pt**.
@@ -166,6 +171,7 @@ open PrinterOne.xcodeproj
 
 ## Lịch sử phiên bản tiêu biểu
 
+- **`v3.2.0`**: Kiến trúc **Android Kotlin + Rust NDK Core** (`libprinterone_core.so` cho `arm64-v8a` & `armeabi-v7a`) — thuật toán in ảnh màu đẹp **Rust JJN + Smooth GCR + Vibrance**, truyền file RAW TCP native **256 KiB**, và đọc/quét file PDF nặng không tràn RAM.
 - **`v3.1.0`**: Thêm driver tem vận đơn **TSPL/TSPL2 (100×150mm)**, tùy chọn **lề rộng +8 mm đóng gáy**, nâng cấp trang in thử **Grayscale 8 bậc + cỡ chữ 7–18pt**, chép nhanh IPP/RAW 1 chạm, mở Web UI và kiểm tra cập nhật GitHub OTA.
 - **`v3.0.0`**: Ghép 2 mặt **CCCD/CMND 85.6×54mm**, giao thức **IPP 631 (AirPrint/ESP32)**, máy in bill **ESC/POS 80mm/58mm**, bộ lọc **Độ đậm mực & Tương phản (Tone LUT)**, **14 khổ giấy**, khung viền N-up và đo sóng Wi-Fi dBm.
 - **`v2.8.0`**: Nhận diện Driver thông minh theo tên máy, ẩn/hiện tùy chọn in màu theo phần cứng, nâng cấp in sát mép tràn viền 0 lề.

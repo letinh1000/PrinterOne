@@ -1,0 +1,19 @@
+[package]
+name = "printerone_core"
+version = "3.2.0"
+edition = "2021"
+description = "High-performance Rust native engine for PrinterOne Android (Color Photo CMYK JJN/GCR, PackBits RLE, Fast TCP Streamer, Heavy File Inspector)"
+
+[lib]
+name = "printerone_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

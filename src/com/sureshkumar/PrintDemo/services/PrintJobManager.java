@@ -32,6 +32,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import com.sureshkumar.PrintDemo.kotlin.PrintWorkflowCoordinator;
+import com.sureshkumar.PrintDemo.nativecore.HeavyFileInfo;
 
 /**
  * Singleton disk-buffered background print spooler & queue manager.
@@ -382,15 +384,28 @@ public class PrintJobManager {
             }
             notifyQueueUpdated();
 
-            // Re-verify magic bytes for single-file jobs (e.g. downloadfile.bin) before encoding
+            // Re-verify magic bytes & heavy file stats via Rust zero-OOM streaming inspector
             int effectiveType = job.type;
             if ((effectiveType == PrintJob.TYPE_IMAGE || effectiveType == PrintJob.TYPE_PDF)
                     && !job.sourceFiles.isEmpty() && !job.printerConfig.isRawPassthrough()) {
-                int sniffed = sniffFileMagicType(job.sourceFiles.get(0));
-                if (sniffed == PrintJob.TYPE_PDF) {
+                HeavyFileInfo heavyInfo = PrintWorkflowCoordinator.inspectIncomingFile(job.sourceFiles.get(0));
+                if ("PDF".equals(heavyInfo.getDetectedType())) {
                     effectiveType = PrintJob.TYPE_PDF;
-                } else if (sniffed == PrintJob.TYPE_RAW_PRN) {
+                    if (heavyInfo.isHeavyPdf()) {
+                        job.options.fastLowMemMode = true;
+                        job.statusMessage = "PDF nặng (" + PrintWorkflowCoordinator.formatFileSizeMb(heavyInfo.getSizeBytes())
+                                + ") — bật luồng tối ưu RAM...";
+                        notifyQueueUpdated();
+                    }
+                } else if ("PRN".equals(heavyInfo.getDetectedType())) {
                     effectiveType = PrintJob.TYPE_RAW_PRN;
+                } else {
+                    int sniffed = sniffFileMagicType(job.sourceFiles.get(0));
+                    if (sniffed == PrintJob.TYPE_PDF) {
+                        effectiveType = PrintJob.TYPE_PDF;
+                    } else if (sniffed == PrintJob.TYPE_RAW_PRN) {
+                        effectiveType = PrintJob.TYPE_RAW_PRN;
+                    }
                 }
             }
 

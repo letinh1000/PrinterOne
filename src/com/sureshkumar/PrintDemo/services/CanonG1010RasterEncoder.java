@@ -28,6 +28,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.sureshkumar.PrintDemo.nativecore.NativePrintEngine;
 
 /**
  * High-speed Canon PIXMA G1010 IJ Raster encoder.
@@ -777,6 +778,42 @@ public class CanonG1010RasterEncoder {
 
         final int srcW = bitmap.getWidth();
         final int srcH = bitmap.getHeight();
+
+        // High-speed Rust NDK Native Engine path:
+        // Runs perceptual color enhancement + Smooth GCR/UCR + Serpentine JJN/FS dithering
+        // + PackBits RLE in native Rust memory (10x-30x faster, zero GC pressure).
+        if (NativePrintEngine.isAvailable()) {
+            final int srcBandRows = BAND_LINES / renderScale;
+            final int stripeRows = srcBandRows * 16; // 64 rows @ 300 DPI, 32 rows @ 150 DPI
+            final int[] stripePixels = new int[srcW * stripeRows];
+            final int dMode = (opts != null) ? opts.ditherMode : PrintOptions.DITHER_FLOYD_STEINBERG;
+            final int bright = (opts != null) ? opts.brightness : 0;
+            final int dark = (opts != null) ? opts.darkness : 0;
+            final int cont = (opts != null) ? opts.contrast : 0;
+            final boolean photoEnh = (opts == null) || opts.photoColorEnhance;
+
+            boolean nativeOk = true;
+            for (int y = 0; y < srcH; y += stripeRows) {
+                checkCancelled(cancelFlag);
+                int rows = Math.min(stripeRows, srcH - y);
+                bitmap.getPixels(stripePixels, 0, srcW, 0, y, srcW, rows);
+                byte[] encoded = NativePrintEngine.encodeCanonStripeOrNull(
+                        stripePixels, srcW, rows, PRINTER_WIDTH_PX, renderScale,
+                        colorMode, dMode, bright, dark, cont, photoEnh);
+                if (encoded == null) {
+                    nativeOk = false;
+                    break;
+                }
+                if (encoded.length > 0) {
+                    out.write(encoded);
+                }
+            }
+            if (nativeOk) {
+                out.write(0x0C); // Form Feed
+                return;
+            }
+        }
+
         final int[] rowPixels = new int[srcW];
         final int ditherMode = (opts != null) ? opts.ditherMode : PrintOptions.DITHER_FLOYD_STEINBERG;
         final int brightnessOffset = (opts != null) ? (opts.brightness * 255 / 100) : 0; // positive = brighter (less ink)

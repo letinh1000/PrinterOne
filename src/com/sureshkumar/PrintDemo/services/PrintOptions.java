@@ -11,6 +11,7 @@ public class PrintOptions implements Serializable {
     public static final int DITHER_FLOYD_STEINBERG = 0;
     public static final int DITHER_ORDERED_BAYER = 1;
     public static final int DITHER_THRESHOLD = 2;
+    public static final int DITHER_PHOTO_JJN = 3; // Rust 12-neighbor Jarvis-Judice-Ninke + Smooth GCR
 
     public static final int ORIENTATION_AUTO = 0;
     public static final int ORIENTATION_PORTRAIT = 1;
@@ -71,6 +72,7 @@ public class PrintOptions implements Serializable {
     public int photosPerPage = 1; // 1, 2, or 4 (N-up)
     public boolean nupBorder = false; // Draw thin frame border around each N-up cell
     public boolean fastLowMemMode = false; // true = 150 DPI (4x scale), false = 300 DPI (2x scale)
+    public boolean photoColorEnhance = true; // Rust perceptual photo enhancement (Vibrance + Smooth GCR + JJN)
 
     public PrintOptions() {
     }
@@ -93,6 +95,7 @@ public class PrintOptions implements Serializable {
         o.photosPerPage = this.photosPerPage;
         o.nupBorder = this.nupBorder;
         o.fastLowMemMode = this.fastLowMemMode;
+        o.photoColorEnhance = this.photoColorEnhance;
         return o;
     }
 
@@ -138,6 +141,7 @@ public class PrintOptions implements Serializable {
     public static String getDitherName(int mode) {
         if (mode == DITHER_ORDERED_BAYER) return "Ordered Bayer (Nhanh)";
         if (mode == DITHER_THRESHOLD) return "Threshold (Văn bản sắc nét)";
+        if (mode == DITHER_PHOTO_JJN) return "In ảnh màu mịn (Rust JJN + GCR)";
         return "Floyd-Steinberg (Mịn nhất)";
     }
 

@@ -46,14 +46,50 @@ jobs:
             sed -i -E "s/android:versionName=\"[^\"]+\"/android:versionName=\"${RAW_TAG}\"/" AndroidManifest.xml
           fi
 
-      - name: Build & sign PrinterOne.apk
+      - name: Build Rust NDK Core (arm64-v8a & armeabi-v7a)
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d "${SDK_ROOT}"/ndk/* | sort -V | tail -n 1)}"
+          NDK_BIN="${NDK_DIR}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "Using Android NDK: ${NDK_DIR}"
+
+          cargo test --manifest-path rust-core/Cargo.toml
+
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${NDK_BIN}/aarch64-linux-android21-clang" \
+            cargo build --manifest-path rust-core/Cargo.toml --release --target aarch64-linux-android
+
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="${NDK_BIN}/armv7a-linux-androideabi21-clang" \
+            cargo build --manifest-path rust-core/Cargo.toml --release --target armv7-linux-androideabi
+
+          mkdir -p build/jniLibs/lib/arm64-v8a build/jniLibs/lib/armeabi-v7a
+          cp rust-core/target/aarch64-linux-android/release/libprinterone_core.so build/jniLibs/lib/arm64-v8a/
+          cp rust-core/target/armv7-linux-androideabi/release/libprinterone_core.so build/jniLibs/lib/armeabi-v7a/
+          ls -lh build/jniLibs/lib/arm64-v8a/libprinterone_core.so build/jniLibs/lib/armeabi-v7a/libprinterone_core.so
+
+      - name: Set up Kotlin Compiler (kotlinc)
+        run: |
+          set -euo pipefail
+          if ! command -v kotlinc >/dev/null 2>&1; then
+            curl -sSL https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip -o /tmp/kotlinc.zip
+            unzip -q /tmp/kotlinc.zip -d /tmp/kotlinc-dist
+            echo "/tmp/kotlinc-dist/kotlinc/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Build & sign PrinterOne.apk (Kotlin + Java + Rust NDK)
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           BUILD_TOOLS_DIR=$(ls -d "${SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
           PLATFORM_JAR=$(ls "${SDK_ROOT}"/platforms/android-*/android.jar | sort -V | tail -n 1)
+          KOTLINC_BIN=$(command -v kotlinc)
+          KOTLIN_HOME=$(dirname "$(dirname "${KOTLINC_BIN}")")
+          KOTLIN_STDLIB="${KOTLIN_HOME}/lib/kotlin-stdlib.jar"
           echo "Using build-tools: ${BUILD_TOOLS_DIR}"
           echo "Using platform: ${PLATFORM_JAR}"
+          echo "Using kotlinc: ${KOTLINC_BIN} (stdlib: ${KOTLIN_STDLIB})"
 
           mkdir -p build/gen build/classes build/dex
 
@@ -66,9 +102,17 @@ jobs:
             build/res.zip \
             --auto-add-overlay
 
+          # 1. Compile Kotlin sources first
+          find src-kt -name '*.kt' > build/kt_sources.txt
+          kotlinc -jvm-target 1.8 \
+            -classpath "${PLATFORM_JAR}:libs/android-support-v4.jar:libs/gson-2.2.4.jar:libs/itextpdf-5.4.3.jar" \
+            -d build/classes \
+            @build/kt_sources.txt
+
+          # 2. Compile Java sources against compiled Kotlin classes + kotlin-stdlib
           find src build/gen -name '*.java' > build/sources.txt
           javac -source 8 -target 8 -encoding UTF-8 \
-            -cp "${PLATFORM_JAR}:libs/android-support-v4.jar:libs/gson-2.2.4.jar:libs/itextpdf-5.4.3.jar" \
+            -cp "build/classes:${KOTLIN_STDLIB}:${PLATFORM_JAR}:libs/android-support-v4.jar:libs/gson-2.2.4.jar:libs/itextpdf-5.4.3.jar" \
             -d build/classes \
             @build/sources.txt
 
@@ -79,11 +123,13 @@ jobs:
             --lib "${PLATFORM_JAR}" \
             --output build/dex \
             build/classes.jar \
+            "${KOTLIN_STDLIB}" \
             libs/android-support-v4.jar \
             libs/gson-2.2.4.jar \
             libs/itextpdf-5.4.3.jar
 
           zip -j build/unsigned.apk build/dex/classes*.dex
+          (cd build/jniLibs && zip -r -0 ../../build/unsigned.apk lib)
 
           "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 
