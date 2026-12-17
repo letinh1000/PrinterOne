@@ -441,7 +441,34 @@ public class PrintJobManager {
                     }
                 };
 
-                if (job.printerConfig.isHpPdfDirect()) {
+                if (job.printerConfig.isThermalEscPos()) {
+                    int wPx = job.printerConfig.getThermalWidthPx();
+                    if (effectiveType == PrintJob.TYPE_PDF) {
+                        ThermalEscPosEncoder.encodePdf(job.sourceFiles.get(0), tempPrn, wPx, job.options, job.cancelFlag, encodeListener);
+                    } else if (effectiveType == PrintJob.TYPE_IMAGE || effectiveType == PrintJob.TYPE_MULTI_IMAGE) {
+                        Bitmap bmp = CanonG1010RasterEncoder.decodeSampledBitmap(job.sourceFiles.get(0), wPx * 2, 4096);
+                        if (bmp == null) throw new IOException("Không giải mã được ảnh hóa đơn: " + job.title);
+                        try {
+                            ThermalEscPosEncoder.encodeBitmap(bmp, tempPrn, wPx, job.options, job.cancelFlag, encodeListener);
+                        } finally {
+                            bmp.recycle();
+                        }
+                    } else if (effectiveType == PrintJob.TYPE_TEXT) {
+                        Bitmap textBmp = CanonG1010RasterEncoder.createTextDocumentBitmap(job.textTitle, job.textBody);
+                        try {
+                            ThermalEscPosEncoder.encodeBitmap(textBmp, tempPrn, wPx, job.options, job.cancelFlag, encodeListener);
+                        } finally {
+                            textBmp.recycle();
+                        }
+                    } else {
+                        Bitmap testBmp = CanonG1010RasterEncoder.createTestPageBitmap(job.printerConfig);
+                        try {
+                            ThermalEscPosEncoder.encodeBitmap(testBmp, tempPrn, wPx, job.options, job.cancelFlag, encodeListener);
+                        } finally {
+                            testBmp.recycle();
+                        }
+                    }
+                } else if (job.printerConfig.isHpPdfDirect() || job.printerConfig.isIpp()) {
                     if (effectiveType == PrintJob.TYPE_PDF) {
                         HpPdfDirectEncoder.encodePdfForHp(
                                 job.sourceFiles.get(0), tempPrn, job.options, job.title, job.cancelFlag, encodeListener);

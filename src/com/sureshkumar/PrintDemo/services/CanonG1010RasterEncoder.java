@@ -473,6 +473,13 @@ public class CanonG1010RasterEncoder {
                                     }
                                 }
                                 drawBitmapInRect(canvas, src, cellRect, shouldRotate, opts.scaleMode);
+                                if (opts.nupBorder && perPage > 1) {
+                                    Paint borderPaint = new Paint();
+                                    borderPaint.setColor(Color.DKGRAY);
+                                    borderPaint.setStyle(Paint.Style.STROKE);
+                                    borderPaint.setStrokeWidth(Math.max(2f, renderW / 600f));
+                                    canvas.drawRect(cellRect, borderPaint);
+                                }
                             } finally {
                                 src.recycle();
                             }
@@ -753,6 +760,7 @@ public class CanonG1010RasterEncoder {
         final int bytes1bpp = PRINTER_WIDTH_PX / 8;
         final int bytes2bpp = PRINTER_WIDTH_PX / 4;
 
+        final int[] toneLut = PrintOptions.buildToneLut(opts.darkness, opts.contrast);
         final byte[][] bandK = new byte[BAND_LINES][bytes1bpp];
         final byte[][] bandC = colorMode ? new byte[BAND_LINES][bytes2bpp] : null;
         final byte[][] bandM = colorMode ? new byte[BAND_LINES][bytes2bpp] : null;
@@ -813,9 +821,14 @@ public class CanonG1010RasterEncoder {
                         if ((px & 0x00FFFFFF) == 0x00FFFFFF && ek == 0 && brightnessOffset >= 0) {
                             continue;
                         }
-                        final int rVal = (px >> 16) & 0xFF;
-                        final int gVal = (px >> 8) & 0xFF;
-                        final int bVal = px & 0xFF;
+                        int rVal = (px >> 16) & 0xFF;
+                        int gVal = (px >> 8) & 0xFF;
+                        int bVal = px & 0xFF;
+                        if (toneLut != null) {
+                            rVal = toneLut[rVal];
+                            gVal = toneLut[gVal];
+                            bVal = toneLut[bVal];
+                        }
                         int darkness = 255 - ((77 * rVal + 150 * gVal + 29 * bVal) >> 8) - brightnessOffset;
                         if (darkness < 0) darkness = 0;
                         else if (darkness > 255) darkness = 255;

@@ -41,6 +41,7 @@ import com.sureshkumar.PrintDemo.observers.Observer;
 import com.sureshkumar.PrintDemo.services.AppSettings;
 import com.sureshkumar.PrintDemo.services.CanonG1010RasterEncoder;
 import com.sureshkumar.PrintDemo.services.FileDownloader;
+import com.sureshkumar.PrintDemo.services.IdCardComposer;
 import com.sureshkumar.PrintDemo.services.LanPrinterScanner;
 import com.sureshkumar.PrintDemo.services.PrintCompleteService;
 import com.sureshkumar.PrintDemo.services.PrintJob;
@@ -70,6 +71,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private static final int REQUEST_CODE_PICK_DOCUMENT = 2001;
     private static final int REQUEST_CODE_PICK_PHOTO = 2002;
     private static final int REQUEST_CODE_POST_NOTIFICATIONS = 2003;
+    private static final int REQUEST_CODE_CCCD_FRONT = 2004;
+    private static final int REQUEST_CODE_CCCD_BACK = 2005;
 
     private static final int COLOR_ACTIVE = 0xFF1A73E8;
     private static final int COLOR_INACTIVE = 0xFF64748B;
@@ -77,7 +80,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     // Header & Root
     private View mRootContainer, mBottomNavBar;
     private View mHeaderBanner, mViewStatusDot;
-    private TextView mTvHeaderPrinterName, mTvHeaderStatus, mTvHeaderSubtitle;
+    private TextView mTvHeaderPrinterName, mTvHeaderStatus, mTvHeaderSubtitle, mTvHeaderWifi;
 
     // Tabs
     private View mTabHome, mTabPrinters, mTabSettings;
@@ -87,6 +90,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
     // Home
     private View mCardDocumentPrint, mCardPhotoPrint, mCardQuickNote, mCardTestPage, mCardFindLan, mCardPrintSettings;
+    private Button mBtnIdCardPrint;
     private View mCardJobStatus;
     private TextView mTvStatus, mBtnCancelActiveJob, mBtnViewQueue;
     private ProgressBar mPbPrintProgress;
@@ -100,7 +104,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private CheckBox mCbRemoteEnabled;
     private Spinner mSpFormPrintMode;
     private RadioGroup mRgProtocol;
-    private RadioButton mRbLpr, mRbRaw;
+    private RadioButton mRbLpr, mRbRaw, mRbIpp;
 
     // Settings tab
     private RadioGroup mRgThemeMode, mRgLanguage;
@@ -119,6 +123,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private String mActiveJobId = null;
     private AlertDialog mQueueDialog = null;
     private LinearLayout mQueueDialogList = null;
+    private Uri mCccdFrontUri = null, mCccdBackUri = null;
+    private int mCccdFrontRot = 0, mCccdBackRot = 0;
+    private boolean mCccdAutoCrop = true, mCccdCutGuide = true;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -168,6 +175,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mTvHeaderPrinterName = (TextView) findViewById(R.id.tvHeaderPrinterName);
         mTvHeaderStatus = (TextView) findViewById(R.id.tvHeaderStatus);
         mTvHeaderSubtitle = (TextView) findViewById(R.id.tvHeaderSubtitle);
+        mTvHeaderWifi = (TextView) findViewById(R.id.tvHeaderWifi);
 
         mTabHome = findViewById(R.id.tabHome);
         mTabPrinters = findViewById(R.id.tabPrinters);
@@ -189,6 +197,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mCardTestPage = findViewById(R.id.cardTestPage);
         mCardFindLan = findViewById(R.id.cardFindLan);
         mCardPrintSettings = findViewById(R.id.cardPrintSettings);
+        mBtnIdCardPrint = (Button) findViewById(R.id.btnIdCardPrint);
 
         mCardJobStatus = findViewById(R.id.cardJobStatus);
         mTvStatus = (TextView) findViewById(R.id.tvStatus);
@@ -212,6 +221,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_CANON_G1010_COLOR),
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_DIRECT),
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_COLOR),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_80MM),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_58MM),
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_RAW_PASSTHROUGH)
                 }));
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
@@ -223,6 +234,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mRgProtocol = (RadioGroup) findViewById(R.id.rgProtocol);
         mRbLpr = (RadioButton) findViewById(R.id.rbLpr);
         mRbRaw = (RadioButton) findViewById(R.id.rbRaw);
+        mRbIpp = (RadioButton) findViewById(R.id.rbIpp);
         mBtnTestConnection = (Button) findViewById(R.id.btnTestConnection);
         mBtnSavePrinter = (Button) findViewById(R.id.btnSavePrinter);
 
@@ -268,7 +280,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mCbRemoteEnabled.setChecked(mActivePrinter.isRemoteEnabled());
         mEtPort.setText(String.valueOf(mActivePrinter.getPort()));
         mEtQueueName.setText(mActivePrinter.getQueueName());
-        if (mActivePrinter.isLpr()) {
+        if (mActivePrinter.isIpp()) {
+            mRbIpp.setChecked(true);
+            mEtQueueName.setEnabled(false);
+        } else if (mActivePrinter.isLpr()) {
             mRbLpr.setChecked(true);
             mEtQueueName.setEnabled(true);
         } else {
@@ -283,12 +298,17 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             mSpFormPrintMode.setSelection(3);
         } else if (PrinterConfig.MODE_HP_PDF_COLOR.equals(mode)) {
             mSpFormPrintMode.setSelection(4);
-        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+        } else if (PrinterConfig.MODE_THERMAL_80MM.equals(mode)) {
             mSpFormPrintMode.setSelection(5);
+        } else if (PrinterConfig.MODE_THERMAL_58MM.equals(mode)) {
+            mSpFormPrintMode.setSelection(6);
+        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+            mSpFormPrintMode.setSelection(7);
         } else {
             mSpFormPrintMode.setSelection(1);
         }
 
+        updateWifiSignalHeader();
         renderSavedPrintersList();
     }
 
@@ -466,6 +486,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             @Override
             public void onClick(View v) { selectTab(2); }
         });
+        mBtnIdCardPrint.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showIdCardComposerDialog(); }
+        });
 
         // Live Job Status / Queue Card
         mCardJobStatus.setOnClickListener(new View.OnClickListener() {
@@ -511,7 +535,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mRgProtocol.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
-                if (checkedId == R.id.rbRaw) {
+                if (checkedId == R.id.rbIpp) {
+                    mEtPort.setText(String.valueOf(PrinterConfig.DEFAULT_IPP_PORT));
+                    mEtQueueName.setEnabled(false);
+                } else if (checkedId == R.id.rbRaw) {
                     mEtPort.setText(String.valueOf(PrinterConfig.DEFAULT_RAW_PORT));
                     mEtQueueName.setEnabled(false);
                 } else {
@@ -795,7 +822,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         colPaper.addView(makeSectionLabel("Khổ giấy:"));
         final Spinner spPaper = new Spinner(this);
         spPaper.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"ISO A4", "ISO A5", "Letter", "Ảnh 4x6"}));
+                PrintOptions.ALL_PAPER_LABELS));
         colPaper.addView(spPaper);
 
         rowCopiesPaper.addView(colCopies);
@@ -931,6 +958,39 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         });
         root.addView(sbBrightness);
 
+        // Darkness & Contrast SeekBars (-30..+30 — ported from ESP32-S3 AirPrint Tone LUT)
+        final TextView tvDarkness = makeSectionLabel("Độ đậm mực (Darkness): 0");
+        root.addView(tvDarkness);
+        final SeekBar sbDarkness = new SeekBar(this);
+        sbDarkness.setMax(60);
+        sbDarkness.setProgress(30);
+        sbDarkness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int val = progress - 30;
+                tvDarkness.setText("Độ đậm mực (Darkness): " + (val > 0 ? "+" : "") + val);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        root.addView(sbDarkness);
+
+        final TextView tvContrast = makeSectionLabel("Độ tương phản (Contrast): 0");
+        root.addView(tvContrast);
+        final SeekBar sbContrast = new SeekBar(this);
+        sbContrast.setMax(60);
+        sbContrast.setProgress(30);
+        sbContrast.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int val = progress - 30;
+                tvContrast.setText("Độ tương phản (Contrast): " + (val > 0 ? "+" : "") + val);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        root.addView(sbContrast);
+
         final CheckBox cbFastMode = new CheckBox(this);
         cbFastMode.setText("Chế độ nhanh 150 DPI (tối ưu cho file lớn)");
         root.addView(cbFastMode);
@@ -1004,15 +1064,15 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
                         PrintOptions opts = new PrintOptions();
                         opts.copies = parsePositiveInt(etCopies.getText().toString(), 1, 20);
-                        String[] paperCodes = new String[]{
-                                PrintOptions.PAPER_A4, PrintOptions.PAPER_A5,
-                                PrintOptions.PAPER_LETTER, PrintOptions.PAPER_4X6};
-                        opts.paperSize = paperCodes[Math.max(0, Math.min(3, spPaper.getSelectedItemPosition()))];
+                        int pIdx = Math.max(0, Math.min(PrintOptions.ALL_PAPER_CODES.length - 1, spPaper.getSelectedItemPosition()));
+                        opts.paperSize = PrintOptions.ALL_PAPER_CODES[pIdx];
                         opts.orientation = spOrient.getSelectedItemPosition();
                         opts.autoRotate = (opts.orientation == PrintOptions.ORIENTATION_AUTO);
                         opts.scaleMode = spScale.getSelectedItemPosition();
                         opts.ditherMode = spDither.getSelectedItemPosition();
                         opts.brightness = sbBrightness.getProgress() - 40;
+                        opts.darkness = sbDarkness.getProgress() - 30;
+                        opts.contrast = sbContrast.getProgress() - 30;
                         opts.fastLowMemMode = cbFastMode.isChecked();
                         if (isPdf) {
                             opts.fromPage = parsePositiveInt(etFromPage.getText().toString(), 1, 99999);
@@ -1087,6 +1147,11 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 }));
         root.addView(spMultiScale);
 
+        final CheckBox cbNupBorder = new CheckBox(this);
+        cbNupBorder.setText("Kẻ khung viền mỏng quanh từng ảnh (N-up)");
+        cbNupBorder.setChecked(true);
+        root.addView(cbNupBorder);
+
         root.addView(makeSectionLabel("Thuật toán xử lý ảnh:"));
         final Spinner spDither = new Spinner(this);
         spDither.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -1117,6 +1182,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         int lay = spLayout.getSelectedItemPosition();
                         opts.photosPerPage = (lay == 1) ? 2 : (lay == 2 ? 4 : 1);
                         opts.scaleMode = spMultiScale.getSelectedItemPosition();
+                        opts.nupBorder = cbNupBorder.isChecked();
                         opts.ditherMode = spDither.getSelectedItemPosition();
                         PrintJobManager.getInstance().enqueueMultipleImages(MyActivity.this, uris, config, opts);
                         Toast.makeText(MyActivity.this, "Đã đưa " + uris.size() + " ảnh vào hàng đợi in nền!", Toast.LENGTH_SHORT).show();
@@ -1313,8 +1379,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         String ip = mEtRouterIp.getText().toString().trim();
         if (ip.isEmpty()) ip = PrinterConfig.DEFAULT_ROUTER_IP;
         if (name.isEmpty()) name = "Canon G1010 (" + ip + ")";
-        String proto = mRbRaw.isChecked() ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR;
-        int defPort = mRbRaw.isChecked() ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT;
+        String proto = mRbIpp.isChecked() ? PrinterConfig.PROTOCOL_IPP
+                : (mRbRaw.isChecked() ? PrinterConfig.PROTOCOL_RAW : PrinterConfig.PROTOCOL_LPR);
+        int defPort = mRbIpp.isChecked() ? PrinterConfig.DEFAULT_IPP_PORT
+                : (mRbRaw.isChecked() ? PrinterConfig.DEFAULT_RAW_PORT : PrinterConfig.DEFAULT_LPR_PORT);
         int port = defPort;
         try {
             port = Integer.parseInt(mEtPort.getText().toString().trim());
@@ -1330,7 +1398,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             else if (pos == 2) selectedMode = PrinterConfig.MODE_CANON_G1010_COLOR;
             else if (pos == 3) selectedMode = PrinterConfig.MODE_HP_PDF_DIRECT;
             else if (pos == 4) selectedMode = PrinterConfig.MODE_HP_PDF_COLOR;
-            else if (pos == 5) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
+            else if (pos == 5) selectedMode = PrinterConfig.MODE_THERMAL_80MM;
+            else if (pos == 6) selectedMode = PrinterConfig.MODE_THERMAL_58MM;
+            else if (pos == 7) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
         } else {
             selectedMode = mActivePrinter.getPrintMode();
         }
@@ -1877,6 +1947,16 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_CODE_CCCD_FRONT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            mCccdFrontUri = data.getData();
+            showIdCardComposerDialog();
+            return;
+        }
+        if (requestCode == REQUEST_CODE_CCCD_BACK && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            mCccdBackUri = data.getData();
+            showIdCardComposerDialog();
+            return;
+        }
         if ((requestCode == REQUEST_CODE_PICK_DOCUMENT || requestCode == REQUEST_CODE_PICK_PHOTO)
                 && resultCode == RESULT_OK && data != null) {
             ClipData clipData = data.getClipData();
@@ -1896,6 +1976,174 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 }
             }
         }
+    }
+
+    private void updateWifiSignalHeader() {
+        if (mTvHeaderWifi == null) return;
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null && wm.isWifiEnabled()) {
+                android.net.wifi.WifiInfo wi = wm.getConnectionInfo();
+                if (wi != null && wi.getNetworkId() != -1) {
+                    String ssid = wi.getSSID();
+                    if (ssid != null) ssid = ssid.replace("\"", "");
+                    if (ssid == null || ssid.isEmpty() || "<unknown ssid>".equalsIgnoreCase(ssid)) {
+                        ssid = "Wi-Fi";
+                    }
+                    int rssi = wi.getRssi();
+                    int level = WifiManager.calculateSignalLevel(rssi, 4);
+                    String bars = (level >= 3) ? "▂▄▆█" : (level == 2 ? "▂▄▆░" : (level == 1 ? "▂▄░░" : "▂░░░"));
+                    mTvHeaderWifi.setText("Wi-Fi: " + ssid + " • " + rssi + " dBm " + bars);
+                    return;
+                }
+            }
+            if (VpnHelper.isVpnConnected(this)) {
+                mTvHeaderWifi.setText("Mạng di động • OpenVPN đang bật");
+            } else {
+                mTvHeaderWifi.setText("Wi-Fi: Chưa kết nối");
+            }
+        } catch (Exception ignored) {
+            mTvHeaderWifi.setText("Wi-Fi: --");
+        }
+    }
+
+    private void showIdCardComposerDialog() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(44, 28, 44, 16);
+        scroll.addView(root);
+
+        TextView tvInfo = new TextView(this);
+        tvInfo.setText("Ghép 2 mặt thẻ CCCD / CMND đúng kích thước vật lý chuẩn ISO 85.6 × 54 mm trên 1 trang A4 (tự nhận khung cắt & xoay ngang tự động).");
+        tvInfo.setTextColor(0xFF475569);
+        tvInfo.setTextSize(12f);
+        tvInfo.setPadding(0, 0, 0, 12);
+        root.addView(tvInfo);
+
+        Button btnPickFront = new Button(this);
+        btnPickFront.setText(mCccdFrontUri != null ? "✓ Đã chọn Mặt trước (Bấm đổi)" : "1. Chọn ảnh Mặt trước CCCD");
+        btnPickFront.setAllCaps(false);
+        btnPickFront.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openFilePicker(REQUEST_CODE_CCCD_FRONT, new String[]{"image/*"}, false);
+            }
+        });
+        root.addView(btnPickFront);
+
+        Button btnPickBack = new Button(this);
+        btnPickBack.setText(mCccdBackUri != null ? "✓ Đã chọn Mặt sau (Bấm đổi)" : "2. Chọn ảnh Mặt sau CCCD (tùy chọn)");
+        btnPickBack.setAllCaps(false);
+        btnPickBack.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openFilePicker(REQUEST_CODE_CCCD_BACK, new String[]{"image/*"}, false);
+            }
+        });
+        root.addView(btnPickBack);
+
+        LinearLayout rotRow = new LinearLayout(this);
+        rotRow.setOrientation(LinearLayout.HORIZONTAL);
+        rotRow.setPadding(0, 8, 0, 8);
+        Button btnRotF = new Button(this);
+        btnRotF.setText("Xoay trước (" + mCccdFrontRot + "°)");
+        btnRotF.setAllCaps(false);
+        btnRotF.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnRotF.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mCccdFrontRot = (mCccdFrontRot + 90) % 360;
+                ((Button) v).setText("Xoay trước (" + mCccdFrontRot + "°)");
+            }
+        });
+        Button btnRotB = new Button(this);
+        btnRotB.setText("Xoay sau (" + mCccdBackRot + "°)");
+        btnRotB.setAllCaps(false);
+        btnRotB.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnRotB.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mCccdBackRot = (mCccdBackRot + 90) % 360;
+                ((Button) v).setText("Xoay sau (" + mCccdBackRot + "°)");
+            }
+        });
+        rotRow.addView(btnRotF);
+        rotRow.addView(btnRotB);
+        root.addView(rotRow);
+
+        final CheckBox cbAutoCrop = new CheckBox(this);
+        cbAutoCrop.setText("Tự nhận khung cắt thẻ (Auto-crop)");
+        cbAutoCrop.setChecked(mCccdAutoCrop);
+        root.addView(cbAutoCrop);
+
+        final CheckBox cbCutGuide = new CheckBox(this);
+        cbCutGuide.setText("Kẻ viền nét đứt hỗ trợ cắt (85.6 × 54 mm)");
+        cbCutGuide.setChecked(mCccdCutGuide);
+        root.addView(cbCutGuide);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Ghép & In CCCD / CMND (85.6 × 54 mm)")
+                .setView(scroll)
+                .setPositiveButton("In ngay (A4 chuẩn)", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (mCccdFrontUri == null) {
+                            Toast.makeText(MyActivity.this, "Vui lòng chọn ít nhất ảnh Mặt trước CCCD!", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        mCccdAutoCrop = cbAutoCrop.isChecked();
+                        mCccdCutGuide = cbCutGuide.isChecked();
+                        final Uri fUri = mCccdFrontUri;
+                        final Uri bUri = mCccdBackUri;
+                        Toast.makeText(MyActivity.this, "Đang ghép CCCD chuẩn 85.6 × 54 mm...", Toast.LENGTH_SHORT).show();
+                        new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Bitmap fBmp = null, bBmp = null;
+                                try {
+                                    File fFile = PrintJobManager.getInstance().copyUriToSpool(MyActivity.this, fUri, "cccd_f_" + System.currentTimeMillis() + ".img");
+                                    fBmp = CanonG1010RasterEncoder.decodeSampledBitmap(fFile, 2000, 2000);
+                                    try { fFile.delete(); } catch (Exception ignored) {}
+                                    if (bUri != null) {
+                                        File bFile = PrintJobManager.getInstance().copyUriToSpool(MyActivity.this, bUri, "cccd_b_" + System.currentTimeMillis() + ".img");
+                                        bBmp = CanonG1010RasterEncoder.decodeSampledBitmap(bFile, 2000, 2000);
+                                        try { bFile.delete(); } catch (Exception ignored) {}
+                                    }
+                                    File outPdf = new File(PrintJobManager.getInstance().getSpoolDir(MyActivity.this),
+                                            "CCCD_85.6x54mm_" + System.currentTimeMillis() + ".pdf");
+                                    IdCardComposer.composeToA4Pdf(fBmp, bBmp, mCccdAutoCrop, mCccdFrontRot, mCccdBackRot, mCccdCutGuide, outPdf);
+                                    PrintOptions opts = new PrintOptions();
+                                    opts.copies = mActivePrinter.getCopies();
+                                    opts.scaleMode = PrintOptions.SCALE_FIT_MARGIN;
+                                    PrintJobManager.getInstance().enqueueSpoolFile(
+                                            MyActivity.this, outPdf, "CCCD_85.6x54mm.pdf",
+                                            PrintJob.TYPE_PDF, mActivePrinter.toPrinterConfig(), opts, null);
+                                    runOnUiThread(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            mCccdFrontUri = null;
+                                            mCccdBackUri = null;
+                                            Toast.makeText(MyActivity.this, "Đã ghép CCCD chuẩn 85.6 × 54 mm và đẩy vào hàng đợi in!", Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                } catch (final Exception e) {
+                                    runOnUiThread(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            Toast.makeText(MyActivity.this, "Lỗi ghép CCCD: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                } finally {
+                                    if (fBmp != null) fBmp.recycle();
+                                    if (bBmp != null) bBmp.recycle();
+                                }
+                            }
+                        }).start();
+                    }
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 
     private void applyThemeAndLanguage() {

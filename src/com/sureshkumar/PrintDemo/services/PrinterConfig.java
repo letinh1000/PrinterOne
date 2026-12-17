@@ -12,17 +12,21 @@ public class PrinterConfig {
 
     public static final String PROTOCOL_LPR = "LPR";
     public static final String PROTOCOL_RAW = "RAW";
+    public static final String PROTOCOL_IPP = "IPP";
 
     public static final String MODE_CANON_G1010_BW = "CANON_G1010_BW";
     public static final String MODE_CANON_G1010_COLOR = "CANON_G1010_COLOR";
     public static final String MODE_HP_PDF_DIRECT = "HP_PDF_DIRECT";       // HP / Laser Mono (e.g. M402dw)
     public static final String MODE_HP_PDF_COLOR = "HP_PDF_COLOR";         // HP / Brother / Epson Color IP (PDF/PJL)
+    public static final String MODE_THERMAL_80MM = "THERMAL_ESCPOS_80";    // ESC/POS Thermal 80mm (576px)
+    public static final String MODE_THERMAL_58MM = "THERMAL_ESCPOS_58";    // ESC/POS Thermal 58mm (384px)
     public static final String MODE_RAW_PASSTHROUGH = "RAW_PASSTHROUGH";
 
     public static final String DEFAULT_ROUTER_IP = "192.168.11.10";
     public static final String DEFAULT_VPN_IP = "10.8.0.1";
     public static final int DEFAULT_LPR_PORT = 515;
     public static final int DEFAULT_RAW_PORT = 9100;
+    public static final int DEFAULT_IPP_PORT = 631;
     public static final String DEFAULT_LPR_QUEUE = "LPRServer";
 
     public static final int REMOTE_MODE_OFF = 0;
@@ -88,8 +92,11 @@ public class PrinterConfig {
         this.remoteEnabled = remoteEnabled;
         this.ngrokEndpoint = (ngrokEndpoint != null) ? ngrokEndpoint.trim() : "";
         this.remoteMode = remoteEnabled ? remoteMode : REMOTE_MODE_OFF;
-        this.protocol = PROTOCOL_RAW.equalsIgnoreCase(protocol) ? PROTOCOL_RAW : PROTOCOL_LPR;
-        this.port = port > 0 ? port : (PROTOCOL_RAW.equals(this.protocol) ? DEFAULT_RAW_PORT : DEFAULT_LPR_PORT);
+        this.protocol = PROTOCOL_IPP.equalsIgnoreCase(protocol) ? PROTOCOL_IPP
+                : (PROTOCOL_RAW.equalsIgnoreCase(protocol) ? PROTOCOL_RAW : PROTOCOL_LPR);
+        int defP = PROTOCOL_IPP.equals(this.protocol) ? DEFAULT_IPP_PORT
+                : (PROTOCOL_RAW.equals(this.protocol) ? DEFAULT_RAW_PORT : DEFAULT_LPR_PORT);
+        this.port = port > 0 ? port : defP;
         this.lprQueue = (lprQueue != null && !lprQueue.trim().isEmpty()) ? lprQueue.trim() : DEFAULT_LPR_QUEUE;
         this.printMode = (printMode != null && !printMode.trim().isEmpty()) ? printMode.trim() : MODE_CANON_G1010_BW;
     }
@@ -252,7 +259,8 @@ public class PrinterConfig {
     }
 
     public void setProtocol(String protocol) {
-        this.protocol = PROTOCOL_RAW.equalsIgnoreCase(protocol) ? PROTOCOL_RAW : PROTOCOL_LPR;
+        this.protocol = PROTOCOL_IPP.equalsIgnoreCase(protocol) ? PROTOCOL_IPP
+                : (PROTOCOL_RAW.equalsIgnoreCase(protocol) ? PROTOCOL_RAW : PROTOCOL_LPR);
     }
 
     public int getPort() {
@@ -283,6 +291,20 @@ public class PrinterConfig {
         return PROTOCOL_LPR.equalsIgnoreCase(protocol);
     }
 
+    public boolean isIpp() {
+        return PROTOCOL_IPP.equalsIgnoreCase(protocol);
+    }
+
+    public boolean isThermalEscPos() {
+        return MODE_THERMAL_80MM.equalsIgnoreCase(printMode)
+                || MODE_THERMAL_58MM.equalsIgnoreCase(printMode);
+    }
+
+    public int getThermalWidthPx() {
+        return MODE_THERMAL_58MM.equalsIgnoreCase(printMode)
+                ? ThermalEscPosEncoder.WIDTH_58MM_PX : ThermalEscPosEncoder.WIDTH_80MM_PX;
+    }
+
     public boolean isColorMode() {
         return MODE_CANON_G1010_COLOR.equalsIgnoreCase(printMode);
     }
@@ -298,12 +320,13 @@ public class PrinterConfig {
 
     /**
      * Returns true if this printer's driver/model supports Color printing (e.g. Canon G-series, Color IP PDF).
-     * Monochrome laser printers like HP LaserJet Pro M402dw return false.
+     * Monochrome laser & thermal printers return false.
      */
     public boolean supportsColor() {
         if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode)) return false;
+        if (isThermalEscPos()) return false;
         if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode)) return false;
-        return true; // Canon G1010 (BW/Color) & IP Color PDF printers support color
+        return true;
     }
 
     /**
@@ -312,6 +335,15 @@ public class PrinterConfig {
     public static String suggestDriverForName(String printerName) {
         if (printerName == null || printerName.trim().isEmpty()) return MODE_CANON_G1010_BW;
         String lower = printerName.toLowerCase();
+        // Thermal ESC/POS receipt printers
+        if (lower.contains("58mm") || lower.contains("xp-58") || lower.contains("k58")) {
+            return MODE_THERMAL_58MM;
+        }
+        if (lower.contains("xprinter") || lower.contains("80mm") || lower.contains("zywell")
+                || lower.contains("hprt") || lower.contains("thermal") || lower.contains("escpos")
+                || lower.contains("pos-") || lower.contains("bill") || lower.contains("tm-t")) {
+            return MODE_THERMAL_80MM;
+        }
         // Canon PIXMA G-series / Inkjet / Padavan router
         if (lower.contains("canon") || lower.contains("g1010") || lower.contains("g2010")
                 || lower.contains("g3010") || lower.contains("pixma")) {
@@ -323,20 +355,23 @@ public class PrinterConfig {
                 || lower.contains("epson")) {
             return MODE_HP_PDF_COLOR;
         }
-        // Monochrome Laser printers (HP M402dw, M404, M426, M102, M12, Brother HL/DCP mono, LaserJet)
+        // Monochrome Laser printers & ESP32 AirPrint
         if (lower.contains("hp") || lower.contains("m402") || lower.contains("m404") || lower.contains("m426")
                 || lower.contains("m428") || lower.contains("m102") || lower.contains("m12") || lower.contains("laser")
-                || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh")) {
+                || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh")
+                || lower.contains("esp32") || lower.contains("airprint") || lower.contains("lbp")) {
             return MODE_HP_PDF_DIRECT;
         }
         return MODE_CANON_G1010_BW;
     }
 
     public static String getDriverDisplayName(String mode) {
-        if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(mode)) return "HP / Laser Đơn sắc (M402dw - PDF/PJL)";
-        if (MODE_HP_PDF_COLOR.equalsIgnoreCase(mode)) return "HP / Epson / Brother Màu (PDF/PJL)";
+        if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(mode)) return "HP / Laser / AirPrint Đơn sắc (PDF/PJL)";
+        if (MODE_HP_PDF_COLOR.equalsIgnoreCase(mode)) return "HP / Epson / AirPrint Màu (PDF/PJL)";
+        if (MODE_THERMAL_80MM.equalsIgnoreCase(mode)) return "Máy in nhiệt ESC/POS 80mm (Xprinter/Bill)";
+        if (MODE_THERMAL_58MM.equalsIgnoreCase(mode)) return "Máy in nhiệt ESC/POS 58mm (Mini Bill)";
         if (MODE_CANON_G1010_COLOR.equalsIgnoreCase(mode)) return "Canon PIXMA G-series (Màu mặc định)";
-        if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(mode)) return "Raw Pass-through (.prn / .pcl)";
+        if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(mode)) return "Raw Pass-through (.prn / .pcl / TSPL)";
         return "Canon PIXMA G-series (Đen trắng / Màu)";
     }
 

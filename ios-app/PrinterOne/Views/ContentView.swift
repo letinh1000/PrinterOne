@@ -32,6 +32,15 @@ struct ContentView: View {
     @State private var showPadavanVpnGuide = false
     @State private var showPadavanNgrokGuide = false
     @State private var showAddHpSheet = false
+    @State private var showCccdSheet = false
+    @State private var cccdFrontItem: PhotosPickerItem?
+    @State private var cccdBackItem: PhotosPickerItem?
+    @State private var cccdFrontImage: UIImage?
+    @State private var cccdBackImage: UIImage?
+    @State private var cccdFrontRot = 0
+    @State private var cccdBackRot = 0
+    @State private var cccdAutoCrop = true
+    @State private var cccdCutGuide = true
     @State private var editingRemotePrinter: PrinterProfile?
     @State private var editRemoteMode: RemotePrintMode = .auto
     @State private var editNgrokEndpoint = ""
@@ -143,6 +152,9 @@ struct ContentView: View {
         .sheet(isPresented: $showAddHpSheet) {
             addHpPrinterSheet
         }
+        .sheet(isPresented: $showCccdSheet) {
+            cccdComposerSheet
+        }
         .sheet(item: $editingRemotePrinter) { printer in
             perPrinterRemoteSheet(printer: printer)
         }
@@ -230,6 +242,20 @@ struct ContentView: View {
                     homeCard(icon: "gearshape.fill", color: .pink, title: "Print Settings", subtitle: "Màu, số bản, giao thức") {
                         selectedTab = 2
                     }
+                }
+
+                Button(action: { showCccdSheet = true }) {
+                    HStack {
+                        Image(systemName: "person.text.rectangle")
+                        Text(appSettings.t("Ghép & In 2 mặt CCCD / CMND (85.6 × 54 mm)", "Compose & Print ID Card (85.6 × 54 mm)"))
+                            .font(.subheadline.bold())
+                    }
+                    .foregroundColor(Color(red: 0.10, green: 0.45, blue: 0.91))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color(UIColor.secondarySystemGroupedBackground))
+                    .cornerRadius(14)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(red: 0.10, green: 0.45, blue: 0.91).opacity(0.6)))
                 }
 
                 liveSpoolerCard
@@ -694,6 +720,80 @@ struct ContentView: View {
                         editingRemotePrinter = nil
                     }
                     .bold()
+                }
+            }
+        }
+    }
+
+    private var cccdComposerSheet: some View {
+        NavigationView {
+            Form {
+                Section(appSettings.t("Ảnh 2 mặt thẻ CCCD / CMND (chuẩn 85.6 × 54 mm)", "ID Card Front & Back (ISO 85.6 × 54 mm)")) {
+                    PhotosPicker(selection: $cccdFrontItem, matching: .images) {
+                        Text(cccdFrontImage != nil ? "✓ Đã chọn Mặt trước (Chạm để đổi)" : "1. Chọn ảnh Mặt trước CCCD")
+                    }
+                    .onChange(of: cccdFrontItem) { item in
+                        Task {
+                            if let data = try? await item?.loadTransferable(type: Data.self),
+                               let img = UIImage(data: data) {
+                                cccdFrontImage = img
+                            }
+                        }
+                    }
+
+                    PhotosPicker(selection: $cccdBackItem, matching: .images) {
+                        Text(cccdBackImage != nil ? "✓ Đã chọn Mặt sau (Chạm để đổi)" : "2. Chọn ảnh Mặt sau CCCD (tùy chọn)")
+                    }
+                    .onChange(of: cccdBackItem) { item in
+                        Task {
+                            if let data = try? await item?.loadTransferable(type: Data.self),
+                               let img = UIImage(data: data) {
+                                cccdBackImage = img
+                            }
+                        }
+                    }
+                }
+
+                Section("Tùy chỉnh") {
+                    HStack {
+                        Button("Xoay trước (\(cccdFrontRot)°)") { cccdFrontRot = (cccdFrontRot + 90) % 360 }
+                        Spacer()
+                        Button("Xoay sau (\(cccdBackRot)°)") { cccdBackRot = (cccdBackRot + 90) % 360 }
+                    }
+                    Toggle("Tự nhận khung cắt thẻ (Auto-crop)", isOn: $cccdAutoCrop)
+                    Toggle("Kẻ viền nét đứt hỗ trợ cắt", isOn: $cccdCutGuide)
+                }
+            }
+            .navigationTitle("CCCD / CMND (85.6×54mm)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { showCccdSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("In ngay") {
+                        guard let front = cccdFrontImage else { return }
+                        let outURL = jobManager.spoolDirectory.appendingPathComponent("CCCD_85.6x54mm_\(UUID().uuidString).pdf")
+                        do {
+                            try IdCardComposer.composeToA4PDF(
+                                front: front, back: cccdBackImage,
+                                autoCrop: cccdAutoCrop,
+                                frontRotDeg: cccdFrontRot, backRotDeg: cccdBackRot,
+                                drawCutGuide: cccdCutGuide, outURL: outURL
+                            )
+                            var opts = PrintOptions()
+                            opts.copies = printerStore.activePrinter.copies
+                            opts.scaleMode = .fitMargin
+                            jobManager.enqueue(title: "CCCD_85.6x54mm.pdf", type: .pdf(outURL),
+                                               profile: printerStore.activePrinter, options: opts)
+                            cccdFrontImage = nil; cccdBackImage = nil
+                            showCccdSheet = false
+                        } catch {
+                            alertMessage = "Lỗi ghép CCCD: \(error.localizedDescription)"
+                        }
+                    }
+                    .bold()
+                    .disabled(cccdFrontImage == nil)
                 }
             }
         }

@@ -339,6 +339,13 @@ final class CanonG1010RasterEncoder {
                         ctx.clip(to: cell)
                         img.draw(in: drawRect)
                         ctx.restoreGState()
+                        if options.nupBorder && perPage > 1 {
+                            ctx.saveGState()
+                            ctx.setStrokeColor(UIColor.darkGray.cgColor)
+                            ctx.setLineWidth(max(2, CGFloat(renderW) / 600))
+                            ctx.stroke(cell)
+                            ctx.restoreGState()
+                        }
                     }
                     UIGraphicsPopContext()
                 }
@@ -463,6 +470,7 @@ final class CanonG1010RasterEncoder {
 
         let useFloyd = options.ditherMode == .floydSteinberg
         let brightnessOffset = (options.brightness * 255) / 100
+        let toneLut = PrintOptions.buildToneLut(darkness: options.darkness, contrast: options.contrast)
         let bytes1bpp = printerWidthPx / 8
         let bytes2bpp = printerWidthPx / 4
 
@@ -518,9 +526,12 @@ final class CanonG1010RasterEncoder {
                 if !colorMode {
                     for x in 0..<srcW {
                         let p = rowOffset + x * 4
-                        let rVal = Int(rgba[p])
-                        let gVal = Int(rgba[p + 1])
-                        let bVal = Int(rgba[p + 2])
+                        var rVal = Int(rgba[p])
+                        var gVal = Int(rgba[p + 1])
+                        var bVal = Int(rgba[p + 2])
+                        if let lut = toneLut {
+                            rVal = lut[rVal]; gVal = lut[gVal]; bVal = lut[bVal]
+                        }
                         let exIdx = x + 1
                         let ek = useFloyd ? errK[exIdx] : 0
                         if rVal == 255 && gVal == 255 && bVal == 255 && ek == 0 && brightnessOffset >= 0 { continue }

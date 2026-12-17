@@ -3,9 +3,22 @@ import Foundation
 enum PrinterProtocol: String, Codable, CaseIterable, Identifiable {
     case raw = "RAW"
     case lpr = "LPR"
+    case ipp = "IPP"
     var id: String { rawValue }
-    var defaultPort: Int { self == .raw ? 9100 : 515 }
-    var displayName: String { self == .raw ? "RAW (9100)" : "LPR (515)" }
+    var defaultPort: Int {
+        switch self {
+        case .raw: return 9100
+        case .lpr: return 515
+        case .ipp: return 631
+        }
+    }
+    var displayName: String {
+        switch self {
+        case .raw: return "RAW (9100)"
+        case .lpr: return "LPR (515)"
+        case .ipp: return "IPP (631)"
+        }
+    }
 }
 
 enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
@@ -13,12 +26,16 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
     case color = "CANON_G1010_COLOR"
     case hpPdfDirect = "HP_PDF_DIRECT"
     case hpPdfColor = "HP_PDF_COLOR"
+    case thermal80mm = "THERMAL_ESCPOS_80"
+    case thermal58mm = "THERMAL_ESCPOS_58"
     case rawPassthrough = "RAW_PASSTHROUGH"
     var id: String { rawValue }
     var isHpPdfDirect: Bool { self == .hpPdfDirect || self == .hpPdfColor }
+    var isThermalEscPos: Bool { self == .thermal80mm || self == .thermal58mm }
+    var thermalWidthPx: Int { self == .thermal58mm ? ThermalEscPosEncoder.width58mmPx : ThermalEscPosEncoder.width80mmPx }
     var supportsColor: Bool {
         switch self {
-        case .hpPdfDirect, .rawPassthrough: return false
+        case .hpPdfDirect, .thermal80mm, .thermal58mm, .rawPassthrough: return false
         case .bw, .color, .hpPdfColor: return true
         }
     }
@@ -26,13 +43,21 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .bw: return "Canon PIXMA G-series (Đen trắng / Màu)"
         case .color: return "Canon PIXMA G-series (Màu mặc định)"
-        case .hpPdfDirect: return "HP / Laser Đơn sắc (M402dw - PDF/PJL)"
-        case .hpPdfColor: return "HP / Epson / Brother Màu (PDF/PJL)"
-        case .rawPassthrough: return "Raw Pass-through (.prn / .pcl)"
+        case .hpPdfDirect: return "HP / Laser / AirPrint Đơn sắc (PDF/PJL)"
+        case .hpPdfColor: return "HP / Epson / AirPrint Màu (PDF/PJL)"
+        case .thermal80mm: return "Máy in nhiệt ESC/POS 80mm (Xprinter/Bill)"
+        case .thermal58mm: return "Máy in nhiệt ESC/POS 58mm (Mini Bill)"
+        case .rawPassthrough: return "Raw Pass-through (.prn / .pcl / TSPL)"
         }
     }
     static func suggestDriver(for name: String) -> PrintColorMode {
         let lower = name.lowercased()
+        if lower.contains("58mm") || lower.contains("xp-58") || lower.contains("k58") { return .thermal58mm }
+        if lower.contains("xprinter") || lower.contains("80mm") || lower.contains("zywell")
+            || lower.contains("hprt") || lower.contains("thermal") || lower.contains("escpos")
+            || lower.contains("bill") || lower.contains("tm-t") {
+            return .thermal80mm
+        }
         if lower.contains("canon") || lower.contains("g1010") || lower.contains("g2010")
             || lower.contains("g3010") || lower.contains("pixma") {
             return .bw
@@ -44,7 +69,8 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
         }
         if lower.contains("hp") || lower.contains("m402") || lower.contains("m404")
             || lower.contains("m426") || lower.contains("m428") || lower.contains("laser")
-            || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh") {
+            || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh")
+            || lower.contains("esp32") || lower.contains("airprint") || lower.contains("lbp") {
             return .hpPdfDirect
         }
         return .bw
@@ -114,11 +140,29 @@ struct PrintOptions: Codable, Equatable {
     var pageFilter: PageFilterMode = .all
     var reverseOrder: Bool = false
     var ditherMode: DitherMode = .floydSteinberg
-    var brightness: Int = 0 // -40 to +40
+    var brightness: Int = 0  // -40 to +40
+    var darkness: Int = 0    // -30 to +30 (ink density, keeps white 255 pure)
+    var contrast: Int = 0    // -30 to +30 (sharpens faded receipts/scans)
     var orientation: PrintOrientation = .auto
     var scaleMode: ScaleMode = .fitMargin
     var photosPerPage: Int = 1 // 1, 2, or 4
+    var nupBorder: Bool = false
     var fastLowMemMode: Bool = false // true = 150 DPI, false = 300 DPI
+
+    static func buildToneLut(darkness: Int, contrast: Int) -> [Int]? {
+        let d = max(-30, min(30, darkness))
+        let c = max(-30, min(30, contrast))
+        if d == 0 && c == 0 { return nil }
+        var lut = [Int](repeating: 0, count: 256)
+        let slope = 1.0 + Double(c) / 45.0
+        let shift = -Double(d) * 2.2
+        for i in 0..<255 {
+            let v = Int(round((Double(i) - 128.0) * slope + 128.0 + shift))
+            lut[i] = max(0, min(255, v))
+        }
+        lut[255] = 255
+        return lut
+    }
 }
 
 enum RemotePrintMode: Int, Codable, CaseIterable, Identifiable {

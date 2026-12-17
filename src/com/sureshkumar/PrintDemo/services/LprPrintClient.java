@@ -128,6 +128,12 @@ public class LprPrintClient {
     private static void sendToHostWithProtocolFallback(String host, int primaryPort, PrinterConfig config, File dataFile,
                                                        String jobName, AtomicBoolean cancelFlag,
                                                        ProgressListener listener) throws IOException {
+        if (config.isIpp()) {
+            String docFmt = (PrintJobManager.sniffFileMagicType(dataFile) == PrintJob.TYPE_PDF)
+                    ? "application/pdf" : "application/octet-stream";
+            IppPrintClient.sendPrintJob(host, primaryPort, "/ipp/print", dataFile, docFmt, jobName, 1, cancelFlag, listener);
+            return;
+        }
         boolean primaryIsLpr = config.isLpr();
 
         IOException lastError = null;

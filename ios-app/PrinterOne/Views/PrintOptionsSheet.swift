@@ -91,6 +91,9 @@ struct PrintOptionsSheet: View {
                             Text("2 ảnh / trang A4").tag(2)
                             Text("4 ảnh / trang A4").tag(4)
                         }
+                        if options.photosPerPage > 1 {
+                            Toggle("Kẻ khung viền mỏng quanh từng ảnh", isOn: $options.nupBorder)
+                        }
                     }
                 }
 
@@ -114,6 +117,24 @@ struct PrintOptionsSheet: View {
                             get: { Double(options.brightness) },
                             set: { options.brightness = Int($0) }
                         ), in: -40...40, step: 5)
+                    }
+
+                    VStack(alignment: .leading) {
+                        Text("Độ đậm mực (Darkness): \(options.darkness > 0 ? "+" : "")\(options.darkness)")
+                            .font(.subheadline)
+                        Slider(value: Binding(
+                            get: { Double(options.darkness) },
+                            set: { options.darkness = Int($0) }
+                        ), in: -30...30, step: 5)
+                    }
+
+                    VStack(alignment: .leading) {
+                        Text("Độ tương phản (Contrast): \(options.contrast > 0 ? "+" : "")\(options.contrast)")
+                            .font(.subheadline)
+                        Slider(value: Binding(
+                            get: { Double(options.contrast) },
+                            set: { options.contrast = Int($0) }
+                        ), in: -30...30, step: 5)
                     }
 
                     Toggle("Chế độ nhanh 150 DPI (Tối ưu PDF lớn)", isOn: $options.fastLowMemMode)

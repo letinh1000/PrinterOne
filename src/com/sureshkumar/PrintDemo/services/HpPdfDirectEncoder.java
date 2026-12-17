@@ -87,6 +87,8 @@ public class HpPdfDirectEncoder {
             if (indices.isEmpty()) throw new IOException("Không có trang nào phù hợp bộ lọc trang.");
             if (opts.reverseOrder) Collections.reverse(indices);
 
+            int[] paperPt = PrintOptions.getPaperSizePoints(opts.paperSize);
+            int pageW = paperPt[0], pageH = paperPt[1];
             int outPageNum = 1;
             for (int k = 0; k < indices.size(); k++) {
                 if (cancelFlag != null && cancelFlag.get()) throw new CanonG1010RasterEncoder.CancelledException();
@@ -105,9 +107,9 @@ public class HpPdfDirectEncoder {
                     bmp.eraseColor(Color.WHITE);
                     srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
 
-                    PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(A4_PT_W, A4_PT_H, outPageNum++).create();
+                    PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(pageW, pageH, outPageNum++).create();
                     PdfDocument.Page pdfPage = outDoc.startPage(info);
-                    drawBitmapOnPdfCanvas(pdfPage.getCanvas(), bmp, A4_PT_W, A4_PT_H, opts);
+                    drawBitmapOnPdfCanvas(pdfPage.getCanvas(), bmp, pageW, pageH, opts);
                     outDoc.finishPage(pdfPage);
                 } finally {
                     if (bmp != null) bmp.recycle();
@@ -142,12 +144,14 @@ public class HpPdfDirectEncoder {
         if (cancelFlag != null && cancelFlag.get()) throw new CanonG1010RasterEncoder.CancelledException();
         if (listener != null) listener.onEncodeProgress(30, "Đang tạo trang PDF cho máy in HP...");
 
+        int[] paperPt = PrintOptions.getPaperSizePoints(opts.paperSize);
+        int pageW = paperPt[0], pageH = paperPt[1];
         PdfDocument doc = new PdfDocument();
         File tmpPdf = new File(outFile.getParentFile(), "hp_img_" + System.currentTimeMillis() + ".pdf");
         try {
-            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(A4_PT_W, A4_PT_H, 1).create();
+            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(pageW, pageH, 1).create();
             PdfDocument.Page page = doc.startPage(info);
-            drawBitmapOnPdfCanvas(page.getCanvas(), bitmap, A4_PT_W, A4_PT_H, opts);
+            drawBitmapOnPdfCanvas(page.getCanvas(), bitmap, pageW, pageH, opts);
             doc.finishPage(page);
 
             OutputStream pdfOut = new BufferedOutputStream(new FileOutputStream(tmpPdf), 65536);
@@ -220,6 +224,13 @@ public class HpPdfDirectEncoder {
                                 else rotate = opts.autoRotate && (src.getWidth() > src.getHeight());
                             }
                             drawBitmapInCell(canvas, src, cell, rotate, opts.scaleMode);
+                            if (opts.nupBorder && perPage > 1) {
+                                Paint bp = new Paint();
+                                bp.setColor(Color.DKGRAY);
+                                bp.setStyle(Paint.Style.STROKE);
+                                bp.setStrokeWidth(0.8f);
+                                canvas.drawRect(cell, bp);
+                            }
                         } finally {
                             src.recycle();
                         }

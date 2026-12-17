@@ -165,6 +165,14 @@ final class NetworkPrintClient {
         isCancelled: @escaping () -> Bool,
         onProgress: @escaping (Int, String) -> Void
     ) async throws {
+        if profile.protocol == .ipp {
+            try await IppPrintClient.sendPrintJob(
+                host: host, port: primaryPort, path: "/ipp/print",
+                dataURL: dataURL, documentFormat: "application/pdf",
+                jobName: jobName, copies: 1, onProgress: onProgress
+            )
+            return
+        }
         var lastConnectError: Error?
         for attempt in 1...maxConnectRetries {
             if isCancelled() { throw PrintError.cancelled }

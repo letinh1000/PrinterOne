@@ -188,7 +188,9 @@ final class PrintJobManager: ObservableObject {
 
             let payloadURL: URL
             let isColor = job.profile.colorMode == .color
-            let isHpDirect = job.profile.colorMode.isHpPdfDirect
+            let isHpDirect = job.profile.colorMode.isHpPdfDirect || job.profile.protocol == .ipp
+            let isThermal = job.profile.colorMode.isThermalEscPos
+            let thermalW = job.profile.colorMode.thermalWidthPx
 
             switch job.type {
             case .rawPRN(let url):
@@ -196,6 +198,21 @@ final class PrintJobManager: ObservableObject {
             case .pdf(let url):
                 if job.profile.colorMode == .rawPassthrough {
                     payloadURL = url
+                } else if isThermal {
+                    try await Task.detached(priority: .userInitiated) {
+                        try ThermalEscPosEncoder.encodePDF(
+                            pdfURL: url, outURL: tempPrn, paperWidthPx: thermalW, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }.value
+                    payloadURL = tempPrn
                 } else if isHpDirect {
                     try await Task.detached(priority: .userInitiated) {
                         try HpPdfDirectEncoder.encodePDF(
@@ -298,7 +315,19 @@ final class PrintJobManager: ObservableObject {
                 }
             case .images(let imgs):
                 try await Task.detached(priority: .userInitiated) {
-                    if isHpDirect {
+                    if isThermal {
+                        try ThermalEscPosEncoder.encodeImages(
+                            images: imgs, outURL: tempPrn, paperWidthPx: thermalW, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isHpDirect {
                         try HpPdfDirectEncoder.encodeImages(
                             images: imgs, outURL: tempPrn, options: job.options, jobName: job.title,
                             isCancelled: { job.isCancelled },

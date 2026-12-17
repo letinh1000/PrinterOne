@@ -79,6 +79,17 @@
                     android:textSize="12sp"
                     android:singleLine="true"
                     android:ellipsize="end"/>
+
+            <TextView
+                    android:id="@+id/tvHeaderWifi"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="Wi-Fi: --"
+                    android:textColor="#475569"
+                    android:textSize="11sp"
+                    android:singleLine="true"
+                    android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
 
@@ -357,6 +368,22 @@
                                 android:textSize="11sp"/>
                     </LinearLayout>
                 </LinearLayout>
+
+                <!-- CCCD / ID Card 85.6 x 54 mm Quick Action Button -->
+                <Button
+                        android:id="@+id/btnIdCardPrint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="46dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="10dp"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="10dp"
+                        android:background="@drawable/bg_btn_outline"
+                        android:text="Ghép &amp; In 2 mặt CCCD / CMND (85.6 × 54 mm)"
+                        android:textColor="#1A73E8"
+                        android:textAllCaps="false"
+                        android:textStyle="bold"/>
 
                 <!-- Live Background Print Spooler Status Card (Non-blocking) -->
                 <LinearLayout
@@ -656,6 +683,13 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="RAW (9100)"/>
+
+                        <RadioButton
+                                android:id="@+id/rbIpp"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="IPP (631)"/>
                     </RadioGroup>
 
                     <LinearLayout
