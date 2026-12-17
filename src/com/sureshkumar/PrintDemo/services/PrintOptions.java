@@ -152,9 +152,9 @@ public class PrintOptions implements Serializable {
     }
 
     public static String getScaleModeName(int mode) {
-        if (mode == SCALE_FIT_NO_MARGIN) return "Sát mép tràn viền (Phủ kín 100% khổ giấy)";
-        if (mode == SCALE_CROP_FILL) return "Khít tràn viền không cắt (Đầy 100% khổ giấy)";
-        if (mode == SCALE_BINDING_WIDE) return "Lề rộng +8 mm (Đóng gáy tài liệu)";
-        return "Vừa khổ giấy (Không cắt ảnh, đúng tỉ lệ)";
+        if (mode == SCALE_FIT_NO_MARGIN) return "Sát mép tràn viền (Khóa tỉ lệ, phủ kín 100%)";
+        if (mode == SCALE_CROP_FILL) return "Tràn viền không cắt ảnh (Khóa tỉ lệ, 0 lề)";
+        if (mode == SCALE_BINDING_WIDE) return "Lề rộng +8 mm (Đóng gáy tài liệu, khóa tỉ lệ)";
+        return "Vừa khổ giấy có lề (Khóa tỉ lệ, không cắt)";
     }
 }

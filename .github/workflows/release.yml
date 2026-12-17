@@ -79,6 +79,11 @@ jobs:
           fi
 
       - name: Build & sign PrinterOne.apk (Kotlin + Java + Rust NDK)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
@@ -136,19 +141,34 @@ jobs:
 
           "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 
-          keytool -genkeypair -v \
-            -keystore build/release.keystore \
-            -storepass printerone \
-            -alias printerone \
-            -keypass printerone \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=PrinterOne, OU=Mobile, O=PrinterOne, L=VN, S=VN, C=VN"
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            echo "Signing with persistent release keystore from GitHub Secrets..."
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > build/release.keystore
+            KS_PASS="${ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-printerone}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-${KS_PASS}}"
+          else
+            echo "WARNING: ANDROID_KEYSTORE_BASE64 secret not set; generating ephemeral keystore."
+            KS_PASS="printerone"
+            KEY_ALIAS="printerone"
+            KEY_PASS="printerone"
+            keytool -genkeypair -v \
+              -keystore build/release.keystore \
+              -storepass "${KS_PASS}" \
+              -alias "${KEY_ALIAS}" \
+              -keypass "${KEY_PASS}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=PrinterOne, OU=Mobile, O=PrinterOne, L=VN, S=VN, C=VN"
+          fi
 
           "${BUILD_TOOLS_DIR}/apksigner" sign \
             --ks build/release.keystore \
-            --ks-pass pass:printerone \
-            --ks-key-alias printerone \
-            --key-pass pass:printerone \
+            --ks-pass "pass:${KS_PASS}" \
+            --ks-key-alias "${KEY_ALIAS}" \
+            --key-pass "pass:${KEY_PASS}" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
             --out PrinterOne.apk \
             build/aligned.apk
 

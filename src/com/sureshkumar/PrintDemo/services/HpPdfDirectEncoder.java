@@ -271,7 +271,6 @@ public class HpPdfDirectEncoder {
         int srcW = src.getWidth();
         int srcH = src.getHeight();
         boolean borderlessFill = (scaleMode == PrintOptions.SCALE_FIT_NO_MARGIN);
-        boolean stretchFull = (scaleMode == PrintOptions.SCALE_CROP_FILL);
         Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         canvas.save();
         canvas.clipRect(target);
@@ -279,23 +278,16 @@ public class HpPdfDirectEncoder {
             Matrix m = new Matrix();
             m.postRotate(90f);
             m.postTranslate(srcH, 0f);
-            if (stretchFull) {
-                m.postScale((float) target.width() / srcH, (float) target.height() / srcW);
-                m.postTranslate(target.left, target.top);
-            } else {
-                float scale = borderlessFill
-                        ? Math.max((float) target.width() / srcH, (float) target.height() / srcW)
-                        : Math.min((float) target.width() / srcH, (float) target.height() / srcW);
-                float dstW = srcH * scale;
-                float dstH = srcW * scale;
-                float left = target.left + (target.width() - dstW) / 2f;
-                float top = target.top + (target.height() - dstH) / 2f;
-                m.postScale(scale, scale);
-                m.postTranslate(left, top);
-            }
+            float scale = borderlessFill
+                    ? Math.max((float) target.width() / srcH, (float) target.height() / srcW)
+                    : Math.min((float) target.width() / srcH, (float) target.height() / srcW);
+            float dstW = srcH * scale;
+            float dstH = srcW * scale;
+            float left = target.left + (target.width() - dstW) / 2f;
+            float top = target.top + (target.height() - dstH) / 2f;
+            m.postScale(scale, scale);
+            m.postTranslate(left, top);
             canvas.drawBitmap(src, m, paint);
-        } else if (stretchFull) {
-            canvas.drawBitmap(src, null, target, paint);
         } else {
             float scale = borderlessFill
                     ? Math.max((float) target.width() / srcW, (float) target.height() / srcH)

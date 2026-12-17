@@ -136,10 +136,10 @@ enum ScaleMode: Int, Codable, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var displayName: String {
         switch self {
-        case .fitMargin: return "Vừa khổ giấy (Không cắt ảnh, đúng tỉ lệ)"
-        case .fitPaper: return "Sát mép tràn viền (Phủ kín 100% khổ giấy)"
-        case .cropFill: return "Khít tràn viền không cắt (Đầy 100% khổ giấy)"
-        case .bindingWide: return "Lề rộng +8 mm (Đóng gáy tài liệu)"
+        case .fitMargin: return "Vừa khổ giấy có lề (Khóa tỉ lệ, không cắt)"
+        case .fitPaper: return "Sát mép tràn viền (Khóa tỉ lệ, phủ kín 100%)"
+        case .cropFill: return "Tràn viền không cắt ảnh (Khóa tỉ lệ, 0 lề)"
+        case .bindingWide: return "Lề rộng +8 mm (Đóng gáy tài liệu, khóa tỉ lệ)"
         }
     }
 }

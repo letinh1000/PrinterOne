@@ -1,27 +1,24 @@
 //! High-quality color photo printing pipeline & Canon PIXMA G1010 IJ Raster encoder.
 //!
 //! Features:
-//! - Tone LUT (brightness, darkness, contrast)
-//! - Perceptual vibrance + shadow lift for plain/photo inkjet paper
-//! - Smooth GCR (Gray Component Replacement) + UCR (Under Color Removal) to keep skin tones
-//!   and pastels clean while producing crisp deep blacks without over-wetting paper
-//! - Serpentine Jarvis-Judice-Ninke (JJN, 12-neighbor) & Serpentine Floyd-Steinberg dithering
-//! - Native 1-bpp (K, Y) and 2-bpp (C, M) dot packing + PackBits RLE + ESC(e / ESC(F framing
+//! - Tone LUT (brightness, darkness, contrast) with pure-white (255) protection
+//! - Clean Full-UCR RGB -> CMYK separation (guarantees 0 Cyan on warm skin tones, no muddy darks)
+//! - Inkjet dot-gain gamma lift (0.84) + natural saturation for bright, true-to-life color photos
+//! - Continuous cross-stripe error buffer state (100% seamless across 64-row memory-safe stripes)
+//! - Serpentine Floyd-Steinberg & Serpentine Jarvis-Judice-Ninke (JJN) dithering + PackBits RLE
 
 const BAND_LINES: usize = 8;
 
 const BAYER_4X4: [[i32; 4]; 4] = [
-    [15, 135, 45, 165],
-    [195, 75, 225, 105],
-    [60, 180, 30, 150],
-    [240, 120, 210, 90],
+    [8, 136, 40, 168],
+    [200, 72, 232, 104],
+    [56, 184, 24, 152],
+    [248, 120, 216, 88],
 ];
 
-/// Dithering modes matching PrintOptions.java
 pub const DITHER_FLOYD_STEINBERG: i32 = 0;
 pub const DITHER_ORDERED_BAYER: i32 = 1;
 pub const DITHER_THRESHOLD: i32 = 2;
-/// New high-quality 12-neighbor photographic dithering (Jarvis-Judice-Ninke)
 pub const DITHER_PHOTO_JJN: i32 = 3;
 
 #[derive(Clone, Copy, Debug)]
@@ -31,113 +28,94 @@ pub struct CanonEncodeConfig {
     pub color_mode: bool,
     pub dither_mode: i32,
     pub brightness: i32, // -40..+40
-    pub darkness: i32,   // -50..+50
-    pub contrast: i32,   // -50..+50
+    pub darkness: i32,   // -30..+30
+    pub contrast: i32,   // -30..+30
     pub photo_enhance: bool,
 }
 
 /// Builds a 256-entry Tone LUT combining contrast, darkness, and brightness.
+/// Preserves pure white (255) when brightness >= 0 so paper backgrounds stay clean.
 pub fn build_tone_lut(brightness: i32, darkness: i32, contrast: i32) -> [u8; 256] {
     let mut lut = [0u8; 256];
-    let c_factor = 1.0 + (contrast.clamp(-50, 50) as f32) / 50.0;
-    let d_shift = (darkness.clamp(-50, 50) as f32) * 1.4; // positive darkness = darker output
-    let b_shift = (brightness.clamp(-40, 40) as f32) * 2.55; // positive brightness = brighter output
+    let c_factor = 1.0 + (contrast.clamp(-30, 30) as f32) / 45.0;
+    let d_shift = (darkness.clamp(-30, 30) as f32) * 2.2;
+    let b_shift = (brightness.clamp(-40, 40) as f32) * 2.55;
 
-    for i in 0..256 {
-        let mut v = (i as f32 - 128.0) * c_factor + 128.0 - d_shift + b_shift;
-        if v < 0.0 {
-            v = 0.0;
-        } else if v > 255.0 {
-            v = 255.0;
-        }
+    for i in 0..255 {
+        let v = ((i as f32 - 128.0) * c_factor + 128.0 - d_shift + b_shift).clamp(0.0, 255.0);
         lut[i] = v.round() as u8;
+    }
+    lut[255] = if brightness < 0 {
+        (255.0 + b_shift).clamp(0.0, 255.0).round() as u8
+    } else {
+        255
+    };
+    lut
+}
+
+/// Builds a 256-entry inkjet dot-gain gamma lift LUT (0.84) for photo_enhance mode.
+/// Plain paper absorbs ink and darkens midtones/shadows; lifting midtones keeps faces bright & clear.
+fn build_gamma_lut() -> [u8; 256] {
+    let mut lut = [0u8; 256];
+    for i in 0..256 {
+        let f = (i as f32) / 255.0;
+        lut[i] = (f.powf(0.84) * 255.0).round().clamp(0.0, 255.0) as u8;
     }
     lut
 }
 
-/// Applies subtle perceptual vibrance and shadow lift tailored for color inkjet printing.
-/// Preserves skin tones (warm red-yellow hue) while preventing muddy shadows on plain paper.
+/// Clean Full-UCR RGB -> CMYK conversion (0..255 per channel).
+/// Guarantees at least one of C, M, Y is always 0, preventing muddy over-inking on plain paper.
 #[inline]
-fn enhance_photo_rgb(r: u8, g: u8, b: u8) -> (u8, u8, u8) {
-    let rf = r as f32 / 255.0;
-    let gf = g as f32 / 255.0;
-    let bf = b as f32 / 255.0;
-
-    // 1. Subtle gamma lift in shadows (inkjet dot gain darkens midtones/shadows)
-    let rl = rf.powf(0.92);
-    let gl = gf.powf(0.92);
-    let bl = bf.powf(0.92);
-
-    // 2. Adaptive vibrance: boosts muted colors slightly, protects already-saturated & skin hues
-    let max_c = rl.max(gl).max(bl);
-    let min_c = rl.min(gl).min(bl);
-    let sat = max_c - min_c;
-    let avg = (rl + gl + bl) * (1.0 / 3.0);
-
-    // Detect warm skin-tone region (R > G > B) and dampen boost there
-    let is_skin = rl > gl && gl > bl && (rl - bl) > 0.08;
-    let strength = if is_skin { 0.06 } else { 0.16 };
-    let boost = (1.0 - sat) * strength;
-
-    let ro = (rl + (rl - avg) * boost).clamp(0.0, 1.0);
-    let go = (gl + (gl - avg) * boost).clamp(0.0, 1.0);
-    let bo = (bl + (bl - avg) * boost).clamp(0.0, 1.0);
-
-    (
-        (ro * 255.0).round() as u8,
-        (go * 255.0).round() as u8,
-        (bo * 255.0).round() as u8,
-    )
-}
-
-/// Smooth GCR/UCR RGB -> CMYK conversion (0..255 per channel).
-/// Keeps black dots out of light skin tones and pastels (GCR starts smoothly above neutral 52),
-/// while replacing heavy neutral CMY in shadows with clean K ink to prevent paper soaking.
-#[inline]
-fn rgb_to_cmyk_smooth_gcr(r: u8, g: u8, b: u8, photo_enhance: bool) -> (i32, i32, i32, i32) {
+fn rgb_to_cmyk_clean(r: u8, g: u8, b: u8, photo_enhance: bool, gamma_lut: &[u8; 256]) -> (i32, i32, i32, i32) {
     let (re, ge, be) = if photo_enhance {
-        enhance_photo_rgb(r, g, b)
+        let rl = gamma_lut[r as usize] as i32;
+        let gl = gamma_lut[g as usize] as i32;
+        let bl = gamma_lut[b as usize] as i32;
+        // Subtle +8% saturation boost on non-skin pixels; leave warm skin tones untouched
+        let is_skin = rl > gl && gl > bl && (rl - bl) > 18;
+        if is_skin {
+            (rl, gl, bl)
+        } else {
+            let avg = (rl + gl + bl) / 3;
+            (
+                (rl + ((rl - avg) >> 4)).clamp(0, 255),
+                (gl + ((gl - avg) >> 4)).clamp(0, 255),
+                (bl + ((bl - avg) >> 4)).clamp(0, 255),
+            )
+        }
     } else {
-        (r, g, b)
+        (r as i32, g as i32, b as i32)
     };
 
-    let c_raw = 255 - re as i32;
-    let m_raw = 255 - ge as i32;
-    let y_raw = 255 - be as i32;
+    let c_raw = 255 - re;
+    let m_raw = 255 - ge;
+    let y_raw = 255 - be;
     let min_cmy = c_raw.min(m_raw).min(y_raw);
 
-    if min_cmy >= 252 {
+    if min_cmy >= 254 {
         return (0, 0, 0, 255);
     }
 
-    if !photo_enhance {
-        // Classic fast UCR
-        if min_cmy == 0 {
-            return (c_raw, m_raw, y_raw, 0);
-        }
+    let (c, m, y) = if min_cmy > 0 {
         let denom = 255 - min_cmy;
-        let c = ((c_raw - min_cmy) * 255) / denom;
-        let m = ((m_raw - min_cmy) * 255) / denom;
-        let y = ((y_raw - min_cmy) * 255) / denom;
-        return (c, m, y, min_cmy);
-    }
-
-    // Smooth GCR curve: K starts softly at neutral >= 48 so highlights & skin stay silky smooth
-    const GCR_START: i32 = 48;
-    let k = if min_cmy <= GCR_START {
-        0
+        (
+            ((c_raw - min_cmy) * 255) / denom,
+            ((m_raw - min_cmy) * 255) / denom,
+            ((y_raw - min_cmy) * 255) / denom,
+        )
     } else {
-        let t = (min_cmy - GCR_START) as f32 / (255.0 - GCR_START as f32);
-        // Smooth quadratic ramp to 0.90 max K, keeping slight CMY undercolor for rich photo black
-        (t * t * 235.0).round() as i32
+        (c_raw, m_raw, y_raw)
     };
 
-    let ucr = (k * 85) / 100;
-    let c = (c_raw - ucr).clamp(0, 255);
-    let m = (m_raw - ucr).clamp(0, 255);
-    let y = (y_raw - ucr).clamp(0, 255);
+    // Slightly soften K ink in photo_enhance mode so shadow details don't crush to solid black
+    let k = if photo_enhance {
+        (min_cmy * 86) / 100
+    } else {
+        min_cmy
+    };
 
-    (c, m, y, k.clamp(0, 255))
+    (c, m, y, k)
 }
 
 #[inline]
@@ -211,7 +189,6 @@ fn write_vertical_skip(out: &mut Vec<u8>, mut lines: usize) {
     }
 }
 
-/// Fast native PackBits RLE compression.
 pub fn packbits_compress(src: &[u8], out: &mut Vec<u8>) {
     let len = src.len();
     let mut i = 0;
@@ -256,7 +233,6 @@ fn write_compressed_band(out: &mut Vec<u8>, band_lines: &[Vec<u8>], scratch: &mu
     write_esc_paren(out, b'F', scratch);
 }
 
-/// Diffuse error for 12-neighbor Jarvis-Judice-Ninke (divisor 48) in serpentine direction.
 #[inline]
 fn diffuse_jjn(
     err_cur: &mut [i32],
@@ -290,7 +266,6 @@ fn diffuse_jjn(
     err_n2[e2] += err;
 }
 
-/// Diffuse error for 4-neighbor Floyd-Steinberg (divisor 16) in serpentine direction.
 #[inline]
 fn diffuse_fs(err_cur: &mut [i32], err_n1: &mut [i32], ex: usize, err: i32, dir: isize) {
     if err == 0 {
@@ -304,62 +279,71 @@ fn diffuse_fs(err_cur: &mut [i32], err_n1: &mut [i32], ex: usize, err: i32, dir:
     err_n1[e1] += err;
 }
 
-/// Encodes a full page (or stripe whose height is a multiple of BAND_LINES/render_scale)
-/// of ARGB pixels into Canon PIXMA G1010 IJ Raster band commands (`ESC ( e` and `ESC ( F`).
+/// Encodes a stripe of ARGB pixels into Canon PIXMA G1010 IJ Raster band commands.
+/// `err_state` carries continuous error buffers across stripes (size `12 * (src_w + 4)`):
+/// `[K0, K1, K2, C0, C1, C2, M0, M1, M2, Y0, Y1, Y2]`, eliminating any horizontal seam!
+/// `y_offset` is the global row index on the page (for consistent Bayer & serpentine phase).
 pub fn encode_canon_raster_bands(
     argb: &[i32],
     src_w: usize,
     src_h: usize,
+    y_offset: usize,
     cfg: CanonEncodeConfig,
+    err_state: Option<&mut [i32]>,
 ) -> Vec<u8> {
     if src_w == 0 || src_h == 0 || argb.len() < src_w * src_h {
         return Vec::new();
     }
 
     let render_scale = if cfg.render_scale == 4 { 4 } else { 2 };
-    let src_band_rows = BAND_LINES / render_scale; // 4 for scale 2, 2 for scale 4
+    let src_band_rows = BAND_LINES / render_scale;
     let bytes_1bpp = cfg.printer_width_px / 8;
     let bytes_2bpp = cfg.printer_width_px / 4;
 
     let tone_lut = build_tone_lut(cfg.brightness, cfg.darkness, cfg.contrast);
-    let use_jjn = cfg.dither_mode == DITHER_PHOTO_JJN
-        || (cfg.color_mode && cfg.photo_enhance && cfg.dither_mode == DITHER_FLOYD_STEINBERG);
-    let use_fs = !use_jjn && cfg.dither_mode == DITHER_FLOYD_STEINBERG;
+    let gamma_lut = build_gamma_lut();
+    let use_jjn = cfg.dither_mode == DITHER_PHOTO_JJN;
+    let use_fs = cfg.dither_mode == DITHER_FLOYD_STEINBERG;
 
     let mut band_k = vec![vec![0u8; bytes_1bpp]; BAND_LINES];
-    let mut band_c = if cfg.color_mode {
-        vec![vec![0u8; bytes_2bpp]; BAND_LINES]
-    } else {
-        Vec::new()
-    };
-    let mut band_m = if cfg.color_mode {
-        vec![vec![0u8; bytes_2bpp]; BAND_LINES]
-    } else {
-        Vec::new()
-    };
-    let mut band_y = if cfg.color_mode {
-        vec![vec![0u8; bytes_1bpp]; BAND_LINES]
-    } else {
-        Vec::new()
-    };
+    let mut band_c = if cfg.color_mode { vec![vec![0u8; bytes_2bpp]; BAND_LINES] } else { Vec::new() };
+    let mut band_m = if cfg.color_mode { vec![vec![0u8; bytes_2bpp]; BAND_LINES] } else { Vec::new() };
+    let mut band_y = if cfg.color_mode { vec![vec![0u8; bytes_1bpp]; BAND_LINES] } else { Vec::new() };
 
-    // Error buffers padded by 2 on both sides for JJN 2-pixel reach
     let err_len = src_w + 4;
+    let expected_state_len = 12 * err_len;
     let mut err_k0 = vec![0i32; err_len];
     let mut err_k1 = vec![0i32; err_len];
     let mut err_k2 = vec![0i32; err_len];
-
     let mut err_c0 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
     let mut err_c1 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
     let mut err_c2 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
-
     let mut err_m0 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
     let mut err_m1 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
     let mut err_m2 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
-
     let mut err_y0 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
     let mut err_y1 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
     let mut err_y2 = if cfg.color_mode { vec![0i32; err_len] } else { Vec::new() };
+
+    // Restore continuous error state from previous stripe
+    if let Some(ref st) = err_state {
+        if st.len() >= expected_state_len {
+            err_k0.copy_from_slice(&st[0 * err_len..1 * err_len]);
+            err_k1.copy_from_slice(&st[1 * err_len..2 * err_len]);
+            err_k2.copy_from_slice(&st[2 * err_len..3 * err_len]);
+            if cfg.color_mode {
+                err_c0.copy_from_slice(&st[3 * err_len..4 * err_len]);
+                err_c1.copy_from_slice(&st[4 * err_len..5 * err_len]);
+                err_c2.copy_from_slice(&st[5 * err_len..6 * err_len]);
+                err_m0.copy_from_slice(&st[6 * err_len..7 * err_len]);
+                err_m1.copy_from_slice(&st[7 * err_len..8 * err_len]);
+                err_m2.copy_from_slice(&st[8 * err_len..9 * err_len]);
+                err_y0.copy_from_slice(&st[9 * err_len..10 * err_len]);
+                err_y1.copy_from_slice(&st[10 * err_len..11 * err_len]);
+                err_y2.copy_from_slice(&st[11 * err_len..12 * err_len]);
+            }
+        }
+    }
 
     let mut out = Vec::with_capacity((src_w * src_h) / 4);
     let mut scratch = Vec::with_capacity(8192);
@@ -383,12 +367,12 @@ pub fn encode_canon_raster_bands(
             if y >= src_h {
                 continue;
             }
+            let global_y = y_offset + y;
             let out_row_start = r * render_scale;
             let row_slice = &argb[y * src_w..(y + 1) * src_w];
-            let bayer_row = &BAYER_4X4[y & 3];
+            let bayer_row = &BAYER_4X4[global_y & 3];
 
-            // Serpentine scan: alternate left-to-right and right-to-left on odd rows
-            let reverse = (use_jjn || use_fs) && (y & 1) == 1;
+            let reverse = (use_jjn || use_fs) && (global_y & 1) == 1;
             let dir: isize = if reverse { -1 } else { 1 };
 
             if !cfg.color_mode {
@@ -428,7 +412,6 @@ pub fn encode_canon_raster_bands(
                     let ex = x + 2;
                     let px = row_slice[x] as u32;
 
-                    // Fast white-pixel skip when no error is carried in
                     if (px & 0x00FF_FFFF) == 0x00FF_FFFF
                         && tone_lut[255] == 255
                         && (!use_jjn && !use_fs
@@ -442,7 +425,7 @@ pub fn encode_canon_raster_bands(
                     let b_val = tone_lut[(px & 0xFF) as usize];
 
                     let (c_val, m_val, y_val, k_val) =
-                        rgb_to_cmyk_smooth_gcr(r_val, g_val, b_val, cfg.photo_enhance);
+                        rgb_to_cmyk_clean(r_val, g_val, b_val, cfg.photo_enhance, &gamma_lut);
                     let thresh = if cfg.dither_mode == DITHER_ORDERED_BAYER {
                         bayer_row[x & 3]
                     } else {
@@ -547,7 +530,6 @@ pub fn encode_canon_raster_bands(
                 }
             }
 
-            // Rotate error rows
             if use_jjn {
                 std::mem::swap(&mut err_k0, &mut err_k1);
                 std::mem::swap(&mut err_k1, &mut err_k2);
@@ -597,9 +579,28 @@ pub fn encode_canon_raster_bands(
         src_y += src_band_rows;
     }
 
-    // Flush any trailing blank bands so multi-stripe encoding preserves exact vertical alignment
     if pending_skip_lines > 0 {
         write_vertical_skip(&mut out, pending_skip_lines);
+    }
+
+    // Save continuous error state for next stripe
+    if let Some(st) = err_state {
+        if st.len() >= expected_state_len {
+            st[0 * err_len..1 * err_len].copy_from_slice(&err_k0);
+            st[1 * err_len..2 * err_len].copy_from_slice(&err_k1);
+            st[2 * err_len..3 * err_len].copy_from_slice(&err_k2);
+            if cfg.color_mode {
+                st[3 * err_len..4 * err_len].copy_from_slice(&err_c0);
+                st[4 * err_len..5 * err_len].copy_from_slice(&err_c1);
+                st[5 * err_len..6 * err_len].copy_from_slice(&err_c2);
+                st[6 * err_len..7 * err_len].copy_from_slice(&err_m0);
+                st[7 * err_len..8 * err_len].copy_from_slice(&err_m1);
+                st[8 * err_len..9 * err_len].copy_from_slice(&err_m2);
+                st[9 * err_len..10 * err_len].copy_from_slice(&err_y0);
+                st[10 * err_len..11 * err_len].copy_from_slice(&err_y1);
+                st[11 * err_len..12 * err_len].copy_from_slice(&err_y2);
+            }
+        }
     }
 
     out
@@ -610,25 +611,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_smooth_gcr_keeps_skin_tones_clean_of_black() {
-        // Warm skin tone (R=235, G=190, B=165) -> min_cmy is small, K should be 0
-        let (c, m, y, k) = rgb_to_cmyk_smooth_gcr(235, 190, 165, true);
-        assert_eq!(k, 0);
+    fn test_clean_ucr_keeps_zero_cyan_on_skin_tones() {
+        let gamma = build_gamma_lut();
+        // Warm skin tone (R=185, G=135, B=115) -> C must be 0!
+        let (c, m, y, k) = rgb_to_cmyk_clean(185, 135, 115, true, &gamma);
+        assert_eq!(c, 0);
         assert!(m > 0 && y > 0);
-        assert!(c < m);
+        assert!(k < 80);
     }
 
     #[test]
-    fn test_packbits_and_color_photo_band_encoding() {
-        let w = 32;
-        let h = 8;
+    fn test_continuous_stripe_matches_single_pass() {
+        let w = 24;
+        let h = 16;
         let mut argb = vec![0xFFFF_FFFFu32 as i32; w * h];
-        // Draw a colorful gradient patch
         for y in 0..h {
             for x in 0..w {
-                let r = ((x * 8) & 0xFF) as u32;
-                let g = ((y * 32) & 0xFF) as u32;
-                let b = 200u32;
+                let r = ((x * 10) & 0xFF) as u32;
+                let g = ((y * 16) & 0xFF) as u32;
+                let b = 180u32;
                 argb[y * w + x] = (0xFF00_0000 | (r << 16) | (g << 8) | b) as i32;
             }
         }
@@ -636,15 +637,17 @@ mod tests {
             printer_width_px: 4800,
             render_scale: 2,
             color_mode: true,
-            dither_mode: DITHER_PHOTO_JJN,
+            dither_mode: DITHER_FLOYD_STEINBERG,
             brightness: 0,
             darkness: 0,
-            contrast: 10,
+            contrast: 0,
             photo_enhance: true,
         };
-        let encoded = encode_canon_raster_bands(&argb, w, h, cfg);
-        assert!(!encoded.is_empty());
-        // Must start with ESC ( F
-        assert_eq!(&encoded[0..3], &[0x1B, b'(', b'F']);
+        let full = encode_canon_raster_bands(&argb, w, h, 0, cfg, None);
+        let mut err_state = vec![0i32; 12 * (w + 4)];
+        let mut part1 = encode_canon_raster_bands(&argb[..w * 8], w, 8, 0, cfg, Some(&mut err_state));
+        let part2 = encode_canon_raster_bands(&argb[w * 8..], w, 8, 8, cfg, Some(&mut err_state));
+        part1.extend_from_slice(&part2);
+        assert_eq!(full, part1);
     }
 }

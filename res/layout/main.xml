@@ -1116,7 +1116,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:checked="true"
-                            android:text="Tối ưu in ảnh màu đẹp (Rust JJN + Smooth GCR)"
+                            android:text="Tối ưu in ảnh màu sáng đẹp (Rust Clean UCR + Gamma)"
                             android:textSize="13sp"/>
 
                     <TextView

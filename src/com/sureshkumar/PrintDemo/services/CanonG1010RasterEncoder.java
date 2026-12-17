@@ -264,32 +264,21 @@ public class CanonG1010RasterEncoder {
                         int availW = renderW - margin * 2;
                         int availH = renderH - margin * 2;
                         boolean borderlessFill = (opts.scaleMode == PrintOptions.SCALE_FIT_NO_MARGIN);
-                        boolean stretchFull = (opts.scaleMode == PrintOptions.SCALE_CROP_FILL);
 
                         Matrix matrix = new Matrix();
                         if (shouldRotate) {
-                            if (stretchFull) {
-                                matrix.postRotate(90f);
-                                matrix.postTranslate(srcH, 0f);
-                                matrix.postScale((float) availW / srcH, (float) availH / srcW);
-                                matrix.postTranslate(margin, margin);
-                            } else {
-                                float scale = borderlessFill
-                                        ? Math.max((float) availW / srcH, (float) availH / srcW)
-                                        : Math.min((float) availW / srcH, (float) availH / srcW);
-                                float dstW = srcH * scale;
-                                float dstH = srcW * scale;
-                                float dx = margin + (availW - dstW) / 2f;
-                                float dy = margin + (availH - dstH) / 2f;
-                                matrix.postRotate(90f);
-                                matrix.postTranslate(srcH, 0f);
-                                matrix.postScale(scale, scale);
-                                matrix.postTranslate(dx, dy);
-                            }
+                            float scale = borderlessFill
+                                    ? Math.max((float) availW / srcH, (float) availH / srcW)
+                                    : Math.min((float) availW / srcH, (float) availH / srcW);
+                            float dstW = srcH * scale;
+                            float dstH = srcW * scale;
+                            float dx = margin + (availW - dstW) / 2f;
+                            float dy = margin + (availH - dstH) / 2f;
+                            matrix.postRotate(90f);
+                            matrix.postTranslate(srcH, 0f);
+                            matrix.postScale(scale, scale);
+                            matrix.postTranslate(dx, dy);
                             page.render(reusablePageBitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
-                        } else if (stretchFull) {
-                            Rect destClip = new Rect(margin, margin, margin + availW, margin + availH);
-                            page.render(reusablePageBitmap, destClip, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
                         } else if (borderlessFill) {
                             float scale = Math.max((float) availW / srcW, (float) availH / srcH);
                             float dstW = srcW * scale;
@@ -665,7 +654,6 @@ public class CanonG1010RasterEncoder {
         int srcW = src.getWidth();
         int srcH = src.getHeight();
         boolean borderlessFill = (scaleMode == PrintOptions.SCALE_FIT_NO_MARGIN);
-        boolean stretchFull = (scaleMode == PrintOptions.SCALE_CROP_FILL);
 
         Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         canvas.save();
@@ -674,23 +662,16 @@ public class CanonG1010RasterEncoder {
             Matrix m = new Matrix();
             m.postRotate(90f);
             m.postTranslate(srcH, 0f);
-            if (stretchFull) {
-                m.postScale((float) targetRect.width() / srcH, (float) targetRect.height() / srcW);
-                m.postTranslate(targetRect.left, targetRect.top);
-            } else {
-                float scale = borderlessFill
-                        ? Math.max((float) targetRect.width() / srcH, (float) targetRect.height() / srcW)
-                        : Math.min((float) targetRect.width() / srcH, (float) targetRect.height() / srcW);
-                float dstW = srcH * scale;
-                float dstH = srcW * scale;
-                float left = targetRect.left + (targetRect.width() - dstW) / 2f;
-                float top = targetRect.top + (targetRect.height() - dstH) / 2f;
-                m.postScale(scale, scale);
-                m.postTranslate(left, top);
-            }
+            float scale = borderlessFill
+                    ? Math.max((float) targetRect.width() / srcH, (float) targetRect.height() / srcW)
+                    : Math.min((float) targetRect.width() / srcH, (float) targetRect.height() / srcW);
+            float dstW = srcH * scale;
+            float dstH = srcW * scale;
+            float left = targetRect.left + (targetRect.width() - dstW) / 2f;
+            float top = targetRect.top + (targetRect.height() - dstH) / 2f;
+            m.postScale(scale, scale);
+            m.postTranslate(left, top);
             canvas.drawBitmap(src, m, paint);
-        } else if (stretchFull) {
-            canvas.drawBitmap(src, null, targetRect, paint);
         } else {
             float scale = borderlessFill
                     ? Math.max((float) targetRect.width() / srcW, (float) targetRect.height() / srcH)
@@ -786,6 +767,7 @@ public class CanonG1010RasterEncoder {
             final int srcBandRows = BAND_LINES / renderScale;
             final int stripeRows = srcBandRows * 16; // 64 rows @ 300 DPI, 32 rows @ 150 DPI
             final int[] stripePixels = new int[srcW * stripeRows];
+            final int[] errState = new int[12 * (srcW + 4)]; // Continuous cross-stripe error buffer (zero seams!)
             final int dMode = (opts != null) ? opts.ditherMode : PrintOptions.DITHER_FLOYD_STEINBERG;
             final int bright = (opts != null) ? opts.brightness : 0;
             final int dark = (opts != null) ? opts.darkness : 0;
@@ -798,8 +780,8 @@ public class CanonG1010RasterEncoder {
                 int rows = Math.min(stripeRows, srcH - y);
                 bitmap.getPixels(stripePixels, 0, srcW, 0, y, srcW, rows);
                 byte[] encoded = NativePrintEngine.encodeCanonStripeOrNull(
-                        stripePixels, srcW, rows, PRINTER_WIDTH_PX, renderScale,
-                        colorMode, dMode, bright, dark, cont, photoEnh);
+                        stripePixels, srcW, rows, y, PRINTER_WIDTH_PX, renderScale,
+                        colorMode, dMode, bright, dark, cont, photoEnh, errState);
                 if (encoded == null) {
                     nativeOk = false;
                     break;

@@ -38,6 +38,7 @@ object NativePrintEngine {
         argbPixels: IntArray,
         srcW: Int,
         srcH: Int,
+        yOffset: Int,
         printerWidthPx: Int,
         renderScale: Int,
         colorMode: Boolean,
@@ -45,7 +46,8 @@ object NativePrintEngine {
         brightness: Int,
         darkness: Int,
         contrast: Int,
-        photoEnhance: Boolean
+        photoEnhance: Boolean,
+        errState: IntArray
     ): ByteArray?
 
     @JvmStatic
@@ -74,6 +76,7 @@ object NativePrintEngine {
         argbPixels: IntArray,
         srcW: Int,
         srcH: Int,
+        yOffset: Int,
         printerWidthPx: Int,
         renderScale: Int,
         colorMode: Boolean,
@@ -81,7 +84,8 @@ object NativePrintEngine {
         brightness: Int,
         darkness: Int,
         contrast: Int,
-        photoEnhance: Boolean
+        photoEnhance: Boolean,
+        errState: IntArray
     ): ByteArray? {
         if (!isAvailable) return null
         return try {
@@ -89,6 +93,7 @@ object NativePrintEngine {
                 argbPixels,
                 srcW,
                 srcH,
+                yOffset,
                 printerWidthPx,
                 renderScale,
                 colorMode,
@@ -96,7 +101,8 @@ object NativePrintEngine {
                 brightness,
                 darkness,
                 contrast,
-                photoEnhance
+                photoEnhance,
+                errState
             )
         } catch (_: Throwable) {
             null

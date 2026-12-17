@@ -27,6 +27,7 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
     argb_pixels: JIntArray,
     src_w: jint,
     src_h: jint,
+    y_offset: jint,
     printer_width_px: jint,
     render_scale: jint,
     color_mode: jboolean,
@@ -35,6 +36,7 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
     darkness: jint,
     contrast: jint,
     photo_enhance: jboolean,
+    err_state_arr: JIntArray,
 ) -> jbyteArray {
     let len = match env.get_array_length(&argb_pixels) {
         Ok(l) if l > 0 => l as usize,
@@ -45,6 +47,15 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
     if env.get_int_array_region(&argb_pixels, 0, &mut pixels).is_err() {
         return std::ptr::null_mut();
     }
+
+    let state_len = env.get_array_length(&err_state_arr).unwrap_or(0).max(0) as usize;
+    let mut err_state = if state_len > 0 {
+        let mut v = vec![0i32; state_len];
+        let _ = env.get_int_array_region(&err_state_arr, 0, &mut v);
+        Some(v)
+    } else {
+        None
+    };
 
     let cfg = CanonEncodeConfig {
         printer_width_px: printer_width_px.max(64) as usize,
@@ -57,7 +68,19 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
         photo_enhance: photo_enhance != 0,
     };
 
-    let encoded = encode_canon_raster_bands(&pixels, src_w.max(0) as usize, src_h.max(0) as usize, cfg);
+    let encoded = encode_canon_raster_bands(
+        &pixels,
+        src_w.max(0) as usize,
+        src_h.max(0) as usize,
+        y_offset.max(0) as usize,
+        cfg,
+        err_state.as_deref_mut(),
+    );
+
+    if let Some(ref st) = err_state {
+        let _ = env.set_int_array_region(&err_state_arr, 0, st);
+    }
+
     match env.byte_array_from_slice(&encoded) {
         Ok(arr) => arr.into_raw(),
         Err(_) => std::ptr::null_mut(),
