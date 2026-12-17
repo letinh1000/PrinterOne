@@ -20,10 +20,11 @@ public class PrintOptions implements Serializable {
     public static final int PAGE_FILTER_ODD = 1;   // Manual duplex pass 1 (1, 3, 5...)
     public static final int PAGE_FILTER_EVEN = 2;  // Manual duplex pass 2 (2, 4, 6...)
 
-    public static final int SCALE_FIT_MARGIN = 0;      // Fit inside paper with safe margin (no crop)
-    public static final int SCALE_FIT_NO_MARGIN = 1;   // Fit inside paper edge-to-edge (no crop)
+    public static final int SCALE_FIT_MARGIN = 0;      // Fit inside paper with thin margin (no crop)
+    public static final int SCALE_FIT_NO_MARGIN = 1;   // Edge-to-edge full bleed (Math.max)
     public static final int SCALE_FILL_PAGE = SCALE_FIT_NO_MARGIN; // Backward-compatible alias
-    public static final int SCALE_CROP_FILL = 2;       // Center-crop to fill 100% of paper
+    public static final int SCALE_CROP_FILL = 2;       // Stretch-fill 100% no crop
+    public static final int SCALE_BINDING_WIDE = 3;    // Wide binding margin (+8mm left & safe border)
 
     public static final String PAPER_A4 = "ISO_A4";
     public static final String PAPER_A5 = "ISO_A5";
@@ -149,6 +150,7 @@ public class PrintOptions implements Serializable {
     public static String getScaleModeName(int mode) {
         if (mode == SCALE_FIT_NO_MARGIN) return "Sát mép tràn viền (Phủ kín 100% khổ giấy)";
         if (mode == SCALE_CROP_FILL) return "Khít tràn viền không cắt (Đầy 100% khổ giấy)";
+        if (mode == SCALE_BINDING_WIDE) return "Lề rộng +8 mm (Đóng gáy tài liệu)";
         return "Vừa khổ giấy (Không cắt ảnh, đúng tỉ lệ)";
     }
 }

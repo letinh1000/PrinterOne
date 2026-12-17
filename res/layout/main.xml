@@ -1020,9 +1020,51 @@
                             android:paddingBottom="8dp"/>
 
                     <Button
+                            android:id="@+id/btnCopyEndpoint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="42dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Chép nhanh địa chỉ IPP / RAW (dán vào Windows / POS)"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <Button
+                            android:id="@+id/btnOpenWebUi"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="42dp"
+                            android:layout_marginTop="8dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Mở trang quản trị Web UI (Router / ESP32 AirPrint)"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <Button
+                            android:id="@+id/btnCheckGithubUpdate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="42dp"
+                            android:layout_marginTop="8dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Kiểm tra cập nhật phiên bản mới từ GitHub (OTA)"
+                            android:textColor="#1A73E8"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <Button
                             android:id="@+id/btnDownloadAndPrint"
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
                             android:background="@drawable/bg_btn_outline"
                             android:text="Tải file PDF từ URL &amp; In ngay"
                             android:textColor="#1A73E8"

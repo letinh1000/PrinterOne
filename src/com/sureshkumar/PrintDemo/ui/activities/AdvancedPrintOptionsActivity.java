@@ -92,9 +92,10 @@ public class AdvancedPrintOptionsActivity extends Activity {
                 new String[]{
                         PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_MARGIN),
                         PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_NO_MARGIN),
-                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL)
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_BINDING_WIDE)
                 }));
-        spScale.setSelection(Math.max(0, Math.min(2, initScale)));
+        spScale.setSelection(Math.max(0, Math.min(3, initScale)));
         root.addView(spScale);
 
         TextView tvCropHint = new TextView(this);

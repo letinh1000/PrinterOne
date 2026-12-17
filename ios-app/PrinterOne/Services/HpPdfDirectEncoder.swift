@@ -85,7 +85,7 @@ final class HpPdfDirectEncoder {
                 UIColor.white.setFill()
                 ctx.fill(pageBounds)
 
-                let margin: CGFloat = (options.scaleMode == .fitMargin) ? 10 : 0
+                let margin: CGFloat = (options.scaleMode == .bindingWide) ? 26 : ((options.scaleMode == .fitMargin) ? 10 : 0)
                 let availW = a4Size.width - margin * 2
                 let availH = a4Size.height - margin * 2
                 let gap = max(10, margin)

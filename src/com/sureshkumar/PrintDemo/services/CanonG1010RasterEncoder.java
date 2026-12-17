@@ -258,7 +258,8 @@ public class CanonG1010RasterEncoder {
                             shouldRotate = opts.autoRotate && (srcW > srcH);
                         }
 
-                        int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (renderW / 80) : 0;
+                        int margin = (opts.scaleMode == PrintOptions.SCALE_BINDING_WIDE) ? (renderW / 18)
+                                : ((opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (renderW / 80) : 0);
                         int availW = renderW - margin * 2;
                         int availH = renderH - margin * 2;
                         boolean borderlessFill = (opts.scaleMode == PrintOptions.SCALE_FIT_NO_MARGIN);
@@ -431,7 +432,8 @@ public class CanonG1010RasterEncoder {
 
                     Canvas canvas = new Canvas(pageBitmap);
                     canvas.drawColor(Color.WHITE);
-                    int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (renderW / 80) : 0;
+                    int margin = (opts.scaleMode == PrintOptions.SCALE_BINDING_WIDE) ? (renderW / 18)
+                            : ((opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (renderW / 80) : 0);
                     int availW = renderW - margin * 2;
                     int availH = renderH - margin * 2;
 
@@ -566,6 +568,28 @@ public class CanonG1010RasterEncoder {
         barPaint.setColor(Color.BLACK);
         canvas.drawRect(1760, 980, 2260, 1140, barPaint);
 
+        // 8-step Grayscale Calibration Ramp (ported from ESP32-S3 AirPrint test-sheet.ts)
+        int[] grays = new int[]{0, 36, 72, 108, 144, 180, 216, 240};
+        int gw = 260;
+        for (int i = 0; i < grays.length; i++) {
+            int g = grays[i];
+            barPaint.setColor(Color.rgb(g, g, g));
+            int gx = 140 + i * (gw + 8);
+            canvas.drawRect(gx, 1180, gx + gw, 1290, barPaint);
+            canvas.drawRect(gx, 1180, gx + gw, 1290, borderPaint);
+        }
+
+        // Font clarity calibration (7pt .. 18pt at 300 DPI)
+        int[] pts = new int[]{7, 9, 11, 14, 18};
+        int fy = 1390;
+        for (int pt : pts) {
+            Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fp.setColor(Color.BLACK);
+            fp.setTextSize(pt * (300f / 72f));
+            canvas.drawText(pt + "pt: PrinterOne Calibration — Kiểm tra độ sắc nét tiếng Việt 0123456789", 140, fy, fp);
+            fy += Math.round(pt * (300f / 72f) * 1.45f) + 12;
+        }
+
         return bmp;
     }
 
@@ -621,7 +645,8 @@ public class CanonG1010RasterEncoder {
         canvas.drawColor(Color.WHITE);
 
         int scaleMode = (opts != null) ? opts.scaleMode : PrintOptions.SCALE_FIT_MARGIN;
-        int margin = (scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (targetW / 80) : 0;
+        int margin = (scaleMode == PrintOptions.SCALE_BINDING_WIDE) ? (targetW / 18)
+                : ((scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? (targetW / 80) : 0);
         Rect rect = new Rect(margin, margin, targetW - margin, targetH - margin);
         boolean rotate;
         if (opts != null && opts.orientation == PrintOptions.ORIENTATION_LANDSCAPE) {

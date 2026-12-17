@@ -163,7 +163,7 @@ final class CanonG1010RasterEncoder {
                     ctx.setFillColor(UIColor.white.cgColor)
                     ctx.fill(CGRect(x: 0, y: 0, width: renderW, height: renderH))
 
-                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 80) : 0
+                    let margin: CGFloat = options.scaleMode == .bindingWide ? CGFloat(renderW / 18) : (options.scaleMode == .fitMargin ? CGFloat(renderW / 80) : 0)
                     let availW = CGFloat(renderW) - margin * 2
                     let availH = CGFloat(renderH) - margin * 2
                     let borderlessFill = (options.scaleMode == .fitPaper)
@@ -286,7 +286,7 @@ final class CanonG1010RasterEncoder {
                     UIColor.white.setFill()
                     UIRectFill(CGRect(x: 0, y: 0, width: renderW, height: renderH))
 
-                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 80) : 0
+                    let margin: CGFloat = options.scaleMode == .bindingWide ? CGFloat(renderW / 18) : (options.scaleMode == .fitMargin ? CGFloat(renderW / 80) : 0)
                     let availW = CGFloat(renderW) - margin * 2
                     let availH = CGFloat(renderH) - margin * 2
                     let borderlessFill = (options.scaleMode == .fitPaper)
@@ -410,6 +410,29 @@ final class CanonG1010RasterEncoder {
             for (i, col) in colors.enumerated() {
                 col.setFill()
                 ctx.fill(CGRect(x: 140 + i * 540, y: 980, width: 500, height: 160))
+            }
+
+            // 8-step Grayscale Calibration Ramp
+            let grays: [CGFloat] = [0, 36, 72, 108, 144, 180, 216, 240]
+            for (i, g) in grays.enumerated() {
+                UIColor(white: g / 255.0, alpha: 1.0).setFill()
+                let rect = CGRect(x: 140 + i * 268, y: 1180, width: 260, height: 110)
+                ctx.fill(rect)
+                UIColor.black.setStroke()
+                UIBezierPath(rect: rect).stroke()
+            }
+
+            // Font clarity test (7pt .. 18pt)
+            let pts: [CGFloat] = [7, 9, 11, 14, 18]
+            var fy: CGFloat = 1360
+            for pt in pts {
+                let fSize = pt * (300.0 / 72.0)
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: fSize),
+                    .foregroundColor: UIColor.black
+                ]
+                "\(Int(pt))pt: PrinterOne Calibration — Kiểm tra độ sắc nét tiếng Việt 0123456789".draw(at: CGPoint(x: 140, y: fy), withAttributes: attrs)
+                fy += fSize * 1.45 + 12
             }
         }
     }

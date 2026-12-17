@@ -441,7 +441,33 @@ public class PrintJobManager {
                     }
                 };
 
-                if (job.printerConfig.isThermalEscPos()) {
+                if (job.printerConfig.isThermalTspl()) {
+                    if (effectiveType == PrintJob.TYPE_PDF) {
+                        ThermalTsplEncoder.encodePdf(job.sourceFiles.get(0), tempPrn, job.options, job.cancelFlag, encodeListener);
+                    } else if (effectiveType == PrintJob.TYPE_IMAGE || effectiveType == PrintJob.TYPE_MULTI_IMAGE) {
+                        Bitmap bmp = CanonG1010RasterEncoder.decodeSampledBitmap(job.sourceFiles.get(0), 1600, 2400);
+                        if (bmp == null) throw new IOException("Không giải mã được ảnh tem: " + job.title);
+                        try {
+                            ThermalTsplEncoder.encodeBitmap(bmp, tempPrn, job.options, job.cancelFlag, encodeListener);
+                        } finally {
+                            bmp.recycle();
+                        }
+                    } else if (effectiveType == PrintJob.TYPE_TEXT) {
+                        Bitmap textBmp = CanonG1010RasterEncoder.createTextDocumentBitmap(job.textTitle, job.textBody);
+                        try {
+                            ThermalTsplEncoder.encodeBitmap(textBmp, tempPrn, job.options, job.cancelFlag, encodeListener);
+                        } finally {
+                            textBmp.recycle();
+                        }
+                    } else {
+                        Bitmap testBmp = CanonG1010RasterEncoder.createTestPageBitmap(job.printerConfig);
+                        try {
+                            ThermalTsplEncoder.encodeBitmap(testBmp, tempPrn, job.options, job.cancelFlag, encodeListener);
+                        } finally {
+                            testBmp.recycle();
+                        }
+                    }
+                } else if (job.printerConfig.isThermalEscPos()) {
                     int wPx = job.printerConfig.getThermalWidthPx();
                     if (effectiveType == PrintJob.TYPE_PDF) {
                         ThermalEscPosEncoder.encodePdf(job.sourceFiles.get(0), tempPrn, wPx, job.options, job.cancelFlag, encodeListener);

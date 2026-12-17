@@ -190,6 +190,7 @@ final class PrintJobManager: ObservableObject {
             let isColor = job.profile.colorMode == .color
             let isHpDirect = job.profile.colorMode.isHpPdfDirect || job.profile.protocol == .ipp
             let isThermal = job.profile.colorMode.isThermalEscPos
+            let isTspl = job.profile.colorMode.isThermalTspl
             let thermalW = job.profile.colorMode.thermalWidthPx
 
             switch job.type {
@@ -198,6 +199,21 @@ final class PrintJobManager: ObservableObject {
             case .pdf(let url):
                 if job.profile.colorMode == .rawPassthrough {
                     payloadURL = url
+                } else if isTspl {
+                    try await Task.detached(priority: .userInitiated) {
+                        try ThermalTsplEncoder.encodePDF(
+                            pdfURL: url, outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }.value
+                    payloadURL = tempPrn
                 } else if isThermal {
                     try await Task.detached(priority: .userInitiated) {
                         try ThermalEscPosEncoder.encodePDF(
@@ -315,7 +331,19 @@ final class PrintJobManager: ObservableObject {
                 }
             case .images(let imgs):
                 try await Task.detached(priority: .userInitiated) {
-                    if isThermal {
+                    if isTspl {
+                        try ThermalTsplEncoder.encodeImages(
+                            images: imgs, outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isThermal {
                         try ThermalEscPosEncoder.encodeImages(
                             images: imgs, outURL: tempPrn, paperWidthPx: thermalW, options: job.options,
                             isCancelled: { job.isCancelled },

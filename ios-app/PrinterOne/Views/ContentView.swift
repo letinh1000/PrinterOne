@@ -623,6 +623,25 @@ struct ContentView: View {
             }
             .onAppear { refreshVpnStatus() }
 
+            Section(appSettings.t("Tiện ích mở rộng & Cập nhật", "Utilities & Updates")) {
+                Button(appSettings.t("Chép nhanh địa chỉ IPP / RAW", "Copy IPP / RAW Address")) {
+                    let p = printerStore.activePrinter
+                    let addr = (p.protocol == .ipp) ? "http://\(p.ip):\(p.port)/ipp/print" : "\(p.ip):\(p.port)"
+                    UIPasteboard.general.string = addr
+                    alertMessage = appSettings.t("Đã chép: \(addr)", "Copied: \(addr)")
+                }
+
+                Button(appSettings.t("Mở trang quản trị Web UI (Router / ESP32 AirPrint)", "Open Web UI (Router / ESP32 AirPrint)")) {
+                    if let url = URL(string: "http://\(printerStore.activePrinter.ip)/") {
+                        UIApplication.shared.open(url)
+                    }
+                }
+
+                Button(appSettings.t("Kiểm tra cập nhật trên GitHub (OTA)", "Check GitHub Updates")) {
+                    checkGithubLatestRelease()
+                }
+            }
+
             Section("In trực tiếp từ ứng dụng khác trên iOS") {
                 Text("Mở bất kỳ tập tin PDF, Ảnh hoặc văn bản nào trong Tệp (Files), Ảnh (Photos), Safari, Zalo → bấm nút Chia sẻ (Share) → chọn PrinterOne để in ngay.")
                     .font(.caption)
@@ -909,6 +928,29 @@ struct ContentView: View {
             vpnStatusText = "Đang kết nối OpenVPN (\(iface)) • Sẵn sàng in từ xa"
         } else {
             vpnStatusText = "Chưa bật OpenVPN (Bật OpenVPN Connect khi in qua 4G/5G từ xa)"
+        }
+    }
+
+    private func checkGithubLatestRelease() {
+        Task {
+            guard let url = URL(string: "https://api.github.com/repos/letinh1000/PrinterOne/releases/latest") else { return }
+            var req = URLRequest(url: url, timeoutInterval: 8)
+            req.setValue("PrinterOne-iOS", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let latestTag = json["tag_name"] as? String {
+                    let curVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                    let cleanLatest = latestTag.hasPrefix("v") ? String(latestTag.dropFirst()) : latestTag
+                    if !cleanLatest.isEmpty && cleanLatest != curVer {
+                        alertMessage = "Có phiên bản mới \(latestTag) trên GitHub (hiện tại v\(curVer)). Mở github.com/letinh1000/PrinterOne/releases để tải bản mới!"
+                    } else {
+                        alertMessage = "Bạn đang dùng phiên bản mới nhất (v\(curVer))!"
+                    }
+                }
+            } catch {
+                alertMessage = "Không kiểm tra được cập nhật: \(error.localizedDescription)"
+            }
         }
     }
 

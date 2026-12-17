@@ -111,6 +111,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private RadioButton mRbThemeSystem, mRbThemeLight, mRbThemeDark, mRbLangVi, mRbLangEn;
     private TextView mTvAppearanceTitle, mTvThemeLabel, mTvLangLabel, mTvAboutVersion;
     private Button mBtnDownloadAndPrint, mBtnSystemPrintSettings;
+    private Button mBtnCopyEndpoint, mBtnOpenWebUi, mBtnCheckGithubUpdate;
     private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanNgrokGuide, mBtnPadavanVpnGuide;
     private TextView mTvVpnStatus;
 
@@ -223,6 +224,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_COLOR),
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_80MM),
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_58MM),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_TSPL),
                         PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_RAW_PASSTHROUGH)
                 }));
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
@@ -263,6 +265,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mBtnTestVpnPrinter = (Button) findViewById(R.id.btnTestVpnPrinter);
         mBtnPadavanNgrokGuide = (Button) findViewById(R.id.btnPadavanNgrokGuide);
         mBtnPadavanVpnGuide = (Button) findViewById(R.id.btnPadavanVpnGuide);
+        mBtnCopyEndpoint = (Button) findViewById(R.id.btnCopyEndpoint);
+        mBtnOpenWebUi = (Button) findViewById(R.id.btnOpenWebUi);
+        mBtnCheckGithubUpdate = (Button) findViewById(R.id.btnCheckGithubUpdate);
         mBtnDownloadAndPrint = (Button) findViewById(R.id.btnDownloadAndPrint);
         mBtnSystemPrintSettings = (Button) findViewById(R.id.btnSystemPrintSettings);
     }
@@ -302,8 +307,10 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             mSpFormPrintMode.setSelection(5);
         } else if (PrinterConfig.MODE_THERMAL_58MM.equals(mode)) {
             mSpFormPrintMode.setSelection(6);
-        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+        } else if (PrinterConfig.MODE_THERMAL_TSPL.equals(mode)) {
             mSpFormPrintMode.setSelection(7);
+        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+            mSpFormPrintMode.setSelection(8);
         } else {
             mSpFormPrintMode.setSelection(1);
         }
@@ -689,6 +696,39 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             }
         });
 
+        mBtnCopyEndpoint.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String addr = mActivePrinter.isIpp()
+                        ? ("http://" + mActivePrinter.getIp() + ":" + mActivePrinter.getPort() + "/ipp/print")
+                        : (mActivePrinter.getIp() + ":" + mActivePrinter.getPort());
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("PrinterOne Endpoint", addr));
+                    Toast.makeText(MyActivity.this, "Đã chép: " + addr, Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+
+        mBtnOpenWebUi.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    String webUrl = "http://" + mActivePrinter.getIp() + "/";
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)));
+                } catch (Exception e) {
+                    Toast.makeText(MyActivity.this, "Không mở được trình duyệt: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        mBtnCheckGithubUpdate.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkGithubLatestRelease();
+            }
+        });
+
         mBtnDownloadAndPrint.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { showDownloadAndPrintDialog(); }
@@ -927,7 +967,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 new String[]{
                         PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_MARGIN),
                         PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_NO_MARGIN),
-                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL)
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_BINDING_WIDE)
                 }));
         root.addView(spScale);
 
@@ -1143,7 +1184,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 new String[]{
                         PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_MARGIN),
                         PrintOptions.getScaleModeName(PrintOptions.SCALE_FIT_NO_MARGIN),
-                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL)
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_CROP_FILL),
+                        PrintOptions.getScaleModeName(PrintOptions.SCALE_BINDING_WIDE)
                 }));
         root.addView(spMultiScale);
 
@@ -1400,7 +1442,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             else if (pos == 4) selectedMode = PrinterConfig.MODE_HP_PDF_COLOR;
             else if (pos == 5) selectedMode = PrinterConfig.MODE_THERMAL_80MM;
             else if (pos == 6) selectedMode = PrinterConfig.MODE_THERMAL_58MM;
-            else if (pos == 7) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
+            else if (pos == 7) selectedMode = PrinterConfig.MODE_THERMAL_TSPL;
+            else if (pos == 8) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
         } else {
             selectedMode = mActivePrinter.getPrintMode();
         }
@@ -2144,6 +2187,65 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 })
                 .setNegativeButton("Đóng", null)
                 .show();
+    }
+
+    private void checkGithubLatestRelease() {
+        Toast.makeText(this, "Đang kiểm tra bản mới trên GitHub...", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(
+                            "https://api.github.com/repos/letinh1000/PrinterOne/releases/latest").openConnection();
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(8000);
+                    conn.setRequestProperty("User-Agent", "PrinterOne-Android");
+                    int code = conn.getResponseCode();
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream()));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    br.close();
+                    conn.disconnect();
+
+                    org.json.JSONObject json = new org.json.JSONObject(sb.toString());
+                    final String latestTag = json.optString("tag_name", "");
+                    final String htmlUrl = json.optString("html_url", "https://github.com/letinh1000/PrinterOne/releases");
+                    final String curVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                    final String latestClean = latestTag.startsWith("v") ? latestTag.substring(1) : latestTag;
+                    final boolean hasNew = !latestClean.isEmpty() && !latestClean.equals(curVer);
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (hasNew) {
+                                new AlertDialog.Builder(MyActivity.this)
+                                        .setTitle("Có phiên bản mới: " + latestTag)
+                                        .setMessage("Phiên bản hiện tại: v" + curVer + "\nPhiên bản mới nhất trên GitHub: " + latestTag + "\n\nBạn có muốn mở trang tải bản cập nhật không?")
+                                        .setPositiveButton("Tải ngay", new DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface dialog, int which) {
+                                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)));
+                                            }
+                                        })
+                                        .setNegativeButton("Để sau", null)
+                                        .show();
+                            } else {
+                                Toast.makeText(MyActivity.this, "Bạn đang dùng phiên bản mới nhất (v" + curVer + ")!", Toast.LENGTH_LONG).show();
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MyActivity.this, "Không kiểm tra được cập nhật: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }).start();
     }
 
     private void applyThemeAndLanguage() {

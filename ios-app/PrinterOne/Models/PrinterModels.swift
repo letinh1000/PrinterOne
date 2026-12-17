@@ -28,14 +28,16 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
     case hpPdfColor = "HP_PDF_COLOR"
     case thermal80mm = "THERMAL_ESCPOS_80"
     case thermal58mm = "THERMAL_ESCPOS_58"
+    case thermalTspl = "THERMAL_TSPL_100X150"
     case rawPassthrough = "RAW_PASSTHROUGH"
     var id: String { rawValue }
     var isHpPdfDirect: Bool { self == .hpPdfDirect || self == .hpPdfColor }
     var isThermalEscPos: Bool { self == .thermal80mm || self == .thermal58mm }
+    var isThermalTspl: Bool { self == .thermalTspl }
     var thermalWidthPx: Int { self == .thermal58mm ? ThermalEscPosEncoder.width58mmPx : ThermalEscPosEncoder.width80mmPx }
     var supportsColor: Bool {
         switch self {
-        case .hpPdfDirect, .thermal80mm, .thermal58mm, .rawPassthrough: return false
+        case .hpPdfDirect, .thermal80mm, .thermal58mm, .thermalTspl, .rawPassthrough: return false
         case .bw, .color, .hpPdfColor: return true
         }
     }
@@ -47,11 +49,18 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
         case .hpPdfColor: return "HP / Epson / AirPrint Màu (PDF/PJL)"
         case .thermal80mm: return "Máy in nhiệt ESC/POS 80mm (Xprinter/Bill)"
         case .thermal58mm: return "Máy in nhiệt ESC/POS 58mm (Mini Bill)"
+        case .thermalTspl: return "Máy in tem vận đơn TSPL (XP-420B/470B - 100×150mm)"
         case .rawPassthrough: return "Raw Pass-through (.prn / .pcl / TSPL)"
         }
     }
     static func suggestDriver(for name: String) -> PrintColorMode {
         let lower = name.lowercased()
+        if lower.contains("420b") || lower.contains("470b") || lower.contains("490b")
+            || lower.contains("350b") || lower.contains("365b") || lower.contains("tspl")
+            || lower.contains("gprinter") || lower.contains("tsc") || lower.contains("n41")
+            || lower.contains("label") || lower.contains("tem") {
+            return .thermalTspl
+        }
         if lower.contains("58mm") || lower.contains("xp-58") || lower.contains("k58") { return .thermal58mm }
         if lower.contains("xprinter") || lower.contains("80mm") || lower.contains("zywell")
             || lower.contains("hprt") || lower.contains("thermal") || lower.contains("escpos")
@@ -123,12 +132,14 @@ enum ScaleMode: Int, Codable, CaseIterable, Identifiable {
     case fitMargin = 0
     case fitPaper = 1
     case cropFill = 2
+    case bindingWide = 3
     var id: Int { rawValue }
     var displayName: String {
         switch self {
         case .fitMargin: return "Vừa khổ giấy (Không cắt ảnh, đúng tỉ lệ)"
         case .fitPaper: return "Sát mép tràn viền (Phủ kín 100% khổ giấy)"
         case .cropFill: return "Khít tràn viền không cắt (Đầy 100% khổ giấy)"
+        case .bindingWide: return "Lề rộng +8 mm (Đóng gáy tài liệu)"
         }
     }
 }

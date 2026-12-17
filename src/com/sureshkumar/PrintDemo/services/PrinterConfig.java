@@ -20,6 +20,7 @@ public class PrinterConfig {
     public static final String MODE_HP_PDF_COLOR = "HP_PDF_COLOR";         // HP / Brother / Epson Color IP (PDF/PJL)
     public static final String MODE_THERMAL_80MM = "THERMAL_ESCPOS_80";    // ESC/POS Thermal 80mm (576px)
     public static final String MODE_THERMAL_58MM = "THERMAL_ESCPOS_58";    // ESC/POS Thermal 58mm (384px)
+    public static final String MODE_THERMAL_TSPL = "THERMAL_TSPL_100X150"; // TSPL/TSPL2 Shipping label 100x150mm
     public static final String MODE_RAW_PASSTHROUGH = "RAW_PASSTHROUGH";
 
     public static final String DEFAULT_ROUTER_IP = "192.168.11.10";
@@ -322,9 +323,13 @@ public class PrinterConfig {
      * Returns true if this printer's driver/model supports Color printing (e.g. Canon G-series, Color IP PDF).
      * Monochrome laser & thermal printers return false.
      */
+    public boolean isThermalTspl() {
+        return MODE_THERMAL_TSPL.equalsIgnoreCase(printMode);
+    }
+
     public boolean supportsColor() {
         if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode)) return false;
-        if (isThermalEscPos()) return false;
+        if (isThermalEscPos() || isThermalTspl()) return false;
         if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode)) return false;
         return true;
     }
@@ -335,6 +340,13 @@ public class PrinterConfig {
     public static String suggestDriverForName(String printerName) {
         if (printerName == null || printerName.trim().isEmpty()) return MODE_CANON_G1010_BW;
         String lower = printerName.toLowerCase();
+        // TSPL/TSPL2 Shipping label printers (XP-420B/470B/350B/365B, HPRT N41, TSC, Gprinter)
+        if (lower.contains("420b") || lower.contains("470b") || lower.contains("490b")
+                || lower.contains("350b") || lower.contains("365b") || lower.contains("tspl")
+                || lower.contains("gprinter") || lower.contains("tsc") || lower.contains("n41")
+                || lower.contains("label") || lower.contains("tem")) {
+            return MODE_THERMAL_TSPL;
+        }
         // Thermal ESC/POS receipt printers
         if (lower.contains("58mm") || lower.contains("xp-58") || lower.contains("k58")) {
             return MODE_THERMAL_58MM;
@@ -370,6 +382,7 @@ public class PrinterConfig {
         if (MODE_HP_PDF_COLOR.equalsIgnoreCase(mode)) return "HP / Epson / AirPrint Màu (PDF/PJL)";
         if (MODE_THERMAL_80MM.equalsIgnoreCase(mode)) return "Máy in nhiệt ESC/POS 80mm (Xprinter/Bill)";
         if (MODE_THERMAL_58MM.equalsIgnoreCase(mode)) return "Máy in nhiệt ESC/POS 58mm (Mini Bill)";
+        if (MODE_THERMAL_TSPL.equalsIgnoreCase(mode)) return "Máy in tem vận đơn TSPL (XP-420B/470B - 100×150mm)";
         if (MODE_CANON_G1010_COLOR.equalsIgnoreCase(mode)) return "Canon PIXMA G-series (Màu mặc định)";
         if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(mode)) return "Raw Pass-through (.prn / .pcl / TSPL)";
         return "Canon PIXMA G-series (Đen trắng / Màu)";

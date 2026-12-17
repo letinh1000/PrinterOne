@@ -162,6 +162,7 @@ public class PrinterProfile {
         else if (PrinterConfig.MODE_HP_PDF_COLOR.equalsIgnoreCase(printMode)) driverTag = isIpp() ? "IPP/AirPrint Màu" : "IP Màu PDF/PJL";
         else if (PrinterConfig.MODE_THERMAL_80MM.equalsIgnoreCase(printMode)) driverTag = "ESC/POS 80mm";
         else if (PrinterConfig.MODE_THERMAL_58MM.equalsIgnoreCase(printMode)) driverTag = "ESC/POS 58mm";
+        else if (PrinterConfig.MODE_THERMAL_TSPL.equalsIgnoreCase(printMode)) driverTag = "Tem TSPL 100×150";
         else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode)) driverTag = "Raw (.prn)";
         else driverTag = isIpp() ? "IPP/AirPrint" : (isLpr() ? ("Canon LPR (" + queueName + ")") : "Canon RAW");
         String base = ip + ":" + port + " • " + driverTag;
