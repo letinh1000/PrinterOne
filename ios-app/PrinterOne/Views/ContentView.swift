@@ -637,6 +637,12 @@ struct ContentView: View {
                     }
                 }
 
+                Button(role: .destructive) {
+                    rebootEsp32Server(ip: printerStore.activePrinter.ip)
+                } label: {
+                    Text(appSettings.t("Khởi động lại ESP32 AirPrint (POST /api/reboot)", "Reboot ESP32 AirPrint (POST /api/reboot)"))
+                }
+
                 Button(appSettings.t("Kiểm tra cập nhật trên GitHub (OTA)", "Check GitHub Updates")) {
                     checkGithubLatestRelease()
                 }
@@ -928,6 +934,25 @@ struct ContentView: View {
             vpnStatusText = "Đang kết nối OpenVPN (\(iface)) • Sẵn sàng in từ xa"
         } else {
             vpnStatusText = "Chưa bật OpenVPN (Bật OpenVPN Connect khi in qua 4G/5G từ xa)"
+        }
+    }
+
+    private func rebootEsp32Server(ip: String) {
+        Task {
+            guard let url = URL(string: "http://\(ip)/api/reboot") else { return }
+            var req = URLRequest(url: url, timeoutInterval: 5)
+            req.httpMethod = "POST"
+            do {
+                let (_, resp) = try await URLSession.shared.data(for: req)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if (200..<300).contains(code) {
+                    alertMessage = "Đã gửi lệnh khởi động lại ESP32 (\(ip)) thành công!"
+                } else {
+                    alertMessage = "ESP32 phản hồi HTTP \(code) (chỉ hỗ trợ trên ESP32-S3 AirPrint)."
+                }
+            } catch {
+                alertMessage = "Không gửi được /api/reboot tới \(ip): \(error.localizedDescription)"
+            }
         }
     }
 

@@ -1047,6 +1047,20 @@
                             android:textStyle="bold"/>
 
                     <Button
+                            android:id="@+id/btnRebootEsp32"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="42dp"
+                            android:layout_marginTop="8dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:text="Khởi động lại ESP32 AirPrint (POST /api/reboot)"
+                            android:textColor="#DC2626"
+                            android:textAllCaps="false"
+                            android:textStyle="bold"/>
+
+                    <Button
                             android:id="@+id/btnCheckGithubUpdate"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

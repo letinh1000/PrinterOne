@@ -135,7 +135,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private RadioButton mRbThemeSystem, mRbThemeLight, mRbThemeDark, mRbLangVi, mRbLangEn;
     private TextView mTvAppearanceTitle, mTvThemeLabel, mTvLangLabel, mTvAboutVersion;
     private Button mBtnDownloadAndPrint, mBtnSystemPrintSettings;
-    private Button mBtnCopyEndpoint, mBtnOpenWebUi, mBtnCheckGithubUpdate;
+    private Button mBtnCopyEndpoint, mBtnOpenWebUi, mBtnRebootEsp32, mBtnCheckGithubUpdate;
+    private int mQueueFilterMode = 0; // 0=All, 1=Active, 2=Completed, 3=Failed
     private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanNgrokGuide, mBtnPadavanVpnGuide;
     private TextView mTvVpnStatus;
 
@@ -286,6 +287,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mBtnPadavanVpnGuide = (Button) findViewById(R.id.btnPadavanVpnGuide);
         mBtnCopyEndpoint = (Button) findViewById(R.id.btnCopyEndpoint);
         mBtnOpenWebUi = (Button) findViewById(R.id.btnOpenWebUi);
+        mBtnRebootEsp32 = (Button) findViewById(R.id.btnRebootEsp32);
         mBtnCheckGithubUpdate = (Button) findViewById(R.id.btnCheckGithubUpdate);
         mBtnDownloadAndPrint = (Button) findViewById(R.id.btnDownloadAndPrint);
         mBtnSystemPrintSettings = (Button) findViewById(R.id.btnSystemPrintSettings);
@@ -731,6 +733,26 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 }
             }
         });
+
+        if (mBtnRebootEsp32 != null) {
+            mBtnRebootEsp32.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    final String ip = mActivePrinter.getIp();
+                    new AlertDialog.Builder(MyActivity.this)
+                            .setTitle("Khởi động lại ESP32 AirPrint")
+                            .setMessage("Gửi lệnh POST http://" + ip + "/api/reboot tới ESP32?")
+                            .setPositiveButton("Khởi động lại", new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface dialog, int which) {
+                                    rebootEsp32Server(ip);
+                                }
+                            })
+                            .setNegativeButton("Hủy", null)
+                            .show();
+                }
+            });
+        }
 
         mBtnCheckGithubUpdate.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1298,20 +1320,119 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 .show();
     }
 
+    private void rebootEsp32Server(final String ip) {
+        Toast.makeText(this, "Đang gửi lệnh khởi động lại ESP32 (" + ip + ")...", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    java.net.URL url = new java.net.URL("http://" + ip + "/api/reboot");
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+                    final int code = conn.getResponseCode();
+                    conn.disconnect();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (code >= 200 && code < 300) {
+                                Toast.makeText(MyActivity.this, "Đã gửi lệnh khởi động lại ESP32 (" + ip + ") thành công!", Toast.LENGTH_LONG).show();
+                            } else {
+                                Toast.makeText(MyActivity.this, "ESP32 phản hồi HTTP " + code + " (chỉ hỗ trợ trên ESP32-S3 AirPrint).", Toast.LENGTH_LONG).show();
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MyActivity.this, "Không gửi được /api/reboot tới " + ip + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
     private void renderQueueDialogItems(List<PrintJob> jobs) {
         if (mQueueDialogList == null) return;
         mQueueDialogList.removeAllViews();
 
-        if (jobs == null || jobs.isEmpty()) {
+        int totalCount = (jobs != null) ? jobs.size() : 0;
+        int activeCount = 0, doneCount = 0, failCount = 0;
+        if (jobs != null) {
+            for (PrintJob j : jobs) {
+                if (j.isActive()) activeCount++;
+                else if (j.status == PrintJob.STATUS_COMPLETED) doneCount++;
+                else if (j.status == PrintJob.STATUS_FAILED) failCount++;
+            }
+        }
+
+        // Session statistics bar
+        TextView tvStats = new TextView(this);
+        tvStats.setText("Thống kê phiên: Tổng " + totalCount
+                + "  •  Đang in: " + activeCount
+                + "  •  Xong: " + doneCount
+                + "  •  Lỗi: " + failCount);
+        tvStats.setTextColor(0xFF0F766E);
+        tvStats.setTextSize(12.5f);
+        tvStats.setTypeface(null, android.graphics.Typeface.BOLD);
+        tvStats.setPadding(8, 0, 8, 12);
+        mQueueDialogList.addView(tvStats);
+
+        // Filter row (All / Active / Completed / Failed)
+        LinearLayout filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterRow.setPadding(0, 0, 0, 14);
+        String[] filterLabels = new String[]{"Tất cả", "Đang in", "Thành công", "Lỗi"};
+        for (int i = 0; i < filterLabels.length; i++) {
+            final int idx = i;
+            TextView chip = new TextView(this);
+            chip.setText(filterLabels[i]);
+            chip.setTextSize(12f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(14, 10, 14, 10);
+            boolean selected = (mQueueFilterMode == i);
+            chip.setTextColor(selected ? 0xFFFFFFFF : 0xFF334155);
+            chip.setBackgroundColor(selected ? 0xFF1A73E8 : 0xFFE2E8F0);
+            chip.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            clp.setMargins(i == 0 ? 0 : 6, 0, 0, 0);
+            chip.setLayoutParams(clp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    mQueueFilterMode = idx;
+                    renderQueueDialogItems(PrintJobManager.getInstance().getJobsSnapshot());
+                }
+            });
+            filterRow.addView(chip);
+        }
+        mQueueDialogList.addView(filterRow);
+
+        List<PrintJob> filtered = new ArrayList<PrintJob>();
+        if (jobs != null) {
+            for (PrintJob j : jobs) {
+                if (mQueueFilterMode == 0
+                        || (mQueueFilterMode == 1 && j.isActive())
+                        || (mQueueFilterMode == 2 && j.status == PrintJob.STATUS_COMPLETED)
+                        || (mQueueFilterMode == 3 && j.status == PrintJob.STATUS_FAILED)) {
+                    filtered.add(j);
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("Chưa có lệnh in nào trong hàng đợi.");
+            empty.setText(totalCount == 0 ? "Chưa có lệnh in nào trong hàng đợi." : "Không có lệnh in nào thuộc bộ lọc này.");
             empty.setTextColor(0xFF64748B);
             empty.setPadding(8, 24, 8, 24);
             mQueueDialogList.addView(empty);
             return;
         }
 
-        for (final PrintJob job : jobs) {
+        for (final PrintJob job : filtered) {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setPadding(20, 16, 20, 16);
