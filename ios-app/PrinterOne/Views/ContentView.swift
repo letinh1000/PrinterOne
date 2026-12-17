@@ -598,7 +598,7 @@ struct ContentView: View {
 
             Section("Giới thiệu") {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("PrinterOne for iOS v2.2").font(.headline)
+                    Text("PrinterOne for iOS v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.7.1")").font(.headline)
                     Text("Hỗ trợ in trực tiếp qua mạng LAN (RAW 9100 / LPR 515), bộ đệm hàng đợi chạy nền, mã hóa tốc độ cao Canon PIXMA G1010 IJ Raster, xem trước PDF/Ảnh, in 2 mặt thủ công, Bonjour/mDNS.")
                         .font(.caption)
                         .foregroundColor(.secondary)

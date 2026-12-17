@@ -28,6 +28,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Sync version from Git tag into AndroidManifest.xml
+        run: |
+          RAW_TAG=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/v}"
+          elif [[ -n "${{ github.event.inputs.release_tag }}" ]]; then
+            RAW_TAG="${{ github.event.inputs.release_tag }}"
+            RAW_TAG="${RAW_TAG#v}"
+          fi
+          if [[ -n "${RAW_TAG}" ]]; then
+            IFS='.' read -r MAJ MIN PAT <<< "${RAW_TAG}"
+            MAJ=${MAJ:-2}; MIN=${MIN:-0}; PAT=${PAT:-0}
+            VER_CODE=$(( MAJ * 10000 + MIN * 100 + PAT ))
+            echo "Injecting Android versionName=${RAW_TAG}, versionCode=${VER_CODE}"
+            sed -i -E "s/android:versionCode=\"[0-9]+\"/android:versionCode=\"${VER_CODE}\"/" AndroidManifest.xml
+            sed -i -E "s/android:versionName=\"[^\"]+\"/android:versionName=\"${RAW_TAG}\"/" AndroidManifest.xml
+          fi
+
       - name: Build & sign PrinterOne.apk
         run: |
           set -euo pipefail
@@ -100,6 +118,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Sync version from Git tag into iOS Info.plist
+        run: |
+          RAW_TAG=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/v}"
+          elif [[ -n "${{ github.event.inputs.release_tag }}" ]]; then
+            RAW_TAG="${{ github.event.inputs.release_tag }}"
+            RAW_TAG="${RAW_TAG#v}"
+          fi
+          if [[ -n "${RAW_TAG}" ]]; then
+            IFS='.' read -r MAJ MIN PAT <<< "${RAW_TAG}"
+            MAJ=${MAJ:-2}; MIN=${MIN:-0}; PAT=${PAT:-0}
+            VER_CODE=$(( MAJ * 10000 + MIN * 100 + PAT ))
+            echo "Injecting iOS CFBundleShortVersionString=${RAW_TAG}, CFBundleVersion=${VER_CODE}"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${RAW_TAG}" ios-app/PrinterOne/Info.plist
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VER_CODE}" ios-app/PrinterOne/Info.plist
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${RAW_TAG}" ios-app/ShareExtension/Info.plist
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VER_CODE}" ios-app/ShareExtension/Info.plist
+          fi
 
       - name: Install XcodeGen
         run: brew install xcodegen

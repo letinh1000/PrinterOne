@@ -105,7 +105,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     // Settings tab
     private RadioGroup mRgThemeMode, mRgLanguage;
     private RadioButton mRbThemeSystem, mRbThemeLight, mRbThemeDark, mRbLangVi, mRbLangEn;
-    private TextView mTvAppearanceTitle, mTvThemeLabel, mTvLangLabel;
+    private TextView mTvAppearanceTitle, mTvThemeLabel, mTvLangLabel, mTvAboutVersion;
     private Button mBtnDownloadAndPrint, mBtnSystemPrintSettings;
     private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanNgrokGuide, mBtnPadavanVpnGuide;
     private TextView mTvVpnStatus;
@@ -234,6 +234,15 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mTvAppearanceTitle = (TextView) findViewById(R.id.tvAppearanceTitle);
         mTvThemeLabel = (TextView) findViewById(R.id.tvThemeLabel);
         mTvLangLabel = (TextView) findViewById(R.id.tvLangLabel);
+        mTvAboutVersion = (TextView) findViewById(R.id.tvAboutVersion);
+        if (mTvAboutVersion != null) {
+            try {
+                String ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                if (ver != null && !ver.trim().isEmpty()) {
+                    mTvAboutVersion.setText("PrinterOne v" + ver);
+                }
+            } catch (Exception ignored) {}
+        }
 
         mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
         mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
