@@ -17,6 +17,7 @@ struct PendingPrintRequest: Identifiable {
 struct ContentView: View {
     @EnvironmentObject var printerStore: PrinterStore
     @EnvironmentObject var jobManager: PrintJobManager
+    @EnvironmentObject var appSettings: AppSettings
     @Binding var incomingURL: URL?
 
     @StateObject private var scanner = LanPrinterScanner()
@@ -68,13 +69,13 @@ struct ContentView: View {
             Divider()
             TabView(selection: $selectedTab) {
                 homeTab
-                    .tabItem { Label("Home", systemImage: "house.fill") }
+                    .tabItem { Label(appSettings.t("Trang chủ", "Home"), systemImage: "house.fill") }
                     .tag(0)
                 printersTab
-                    .tabItem { Label("Add/Switch", systemImage: "printer.fill") }
+                    .tabItem { Label(appSettings.t("Máy in", "Add/Switch"), systemImage: "printer.fill") }
                     .tag(1)
                 settingsTab
-                    .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                    .tabItem { Label(appSettings.t("Cài đặt", "Settings"), systemImage: "gearshape.fill") }
                     .tag(2)
             }
             .accentColor(Color(red: 0.10, green: 0.45, blue: 0.91))
@@ -163,13 +164,13 @@ struct ContentView: View {
                 .font(.system(size: 38))
                 .foregroundColor(Color(red: 0.10, green: 0.45, blue: 0.91))
                 .frame(width: 64, height: 56)
-                .background(Color.white.opacity(0.75))
+                .background(Color(UIColor.secondarySystemGroupedBackground).opacity(0.85))
                 .cornerRadius(14)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(printerStore.activePrinter.name)
                     .font(.headline)
-                    .foregroundColor(Color(red: 0.12, green: 0.16, blue: 0.23))
+                    .foregroundColor(.primary)
                     .lineLimit(1)
 
                 HStack(spacing: 6) {
@@ -192,11 +193,7 @@ struct ContentView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
         .background(
-            LinearGradient(
-                colors: [Color(red: 0.86, green: 0.93, blue: 1.0), Color(red: 0.91, green: 0.98, blue: 0.94)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            Color(UIColor.secondarySystemGroupedBackground)
         )
         .onTapGesture {
             printerStore.checkActivePrinterOnline()
@@ -239,7 +236,7 @@ struct ContentView: View {
             }
             .padding(14)
         }
-        .background(Color(red: 0.96, green: 0.97, blue: 0.98))
+        .background(Color(UIColor.systemGroupedBackground))
     }
 
     private func homeCard(icon: String, color: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
@@ -256,14 +253,14 @@ struct ContentView: View {
                 .foregroundColor(color)
             Text(title)
                 .font(.subheadline).bold()
-                .foregroundColor(Color(red: 0.12, green: 0.16, blue: 0.23))
+                .foregroundColor(.primary)
             Text(subtitle)
                 .font(.caption2)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 126)
-        .background(Color.white)
+        .background(Color(UIColor.secondarySystemGroupedBackground))
         .cornerRadius(16)
         .shadow(color: Color.black.opacity(0.05), radius: 4, y: 2)
     }
@@ -273,17 +270,17 @@ struct ContentView: View {
             HStack {
                 Text(spoolerSummaryText)
                     .font(.caption)
-                    .foregroundColor(Color(red: 0.20, green: 0.25, blue: 0.33))
+                    .foregroundColor(.primary)
                     .lineLimit(2)
                 Spacer()
                 if let active = jobManager.activeJob, active.status.isActive {
-                    Button("Hủy") {
+                    Button(appSettings.t("Hủy", "Cancel")) {
                         jobManager.cancelJob(active)
                     }
                     .font(.caption.bold())
                     .foregroundColor(.red)
                 }
-                Button("Hàng đợi (\(jobManager.pendingCount))") {
+                Button(appSettings.t("Hàng đợi (\(jobManager.pendingCount))", "Queue (\(jobManager.pendingCount))")) {
                     showQueueSheet = true
                 }
                 .font(.caption.bold())
@@ -296,7 +293,7 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .background(Color.white)
+        .background(Color(UIColor.secondarySystemGroupedBackground))
         .cornerRadius(14)
         .shadow(color: Color.black.opacity(0.05), radius: 4, y: 2)
         .onTapGesture { showQueueSheet = true }
@@ -324,7 +321,7 @@ struct ContentView: View {
             }
             .padding(14)
         }
-        .background(Color(red: 0.96, green: 0.97, blue: 0.98))
+        .background(Color(UIColor.systemGroupedBackground))
     }
 
     private var lanScannerCard: some View {
@@ -382,12 +379,12 @@ struct ContentView: View {
                     .font(.caption.bold())
                 }
                 .padding(10)
-                .background(Color(red: 0.94, green: 0.97, blue: 1.0))
+                .background(Color(UIColor.tertiarySystemGroupedBackground))
                 .cornerRadius(8)
             }
         }
         .padding(14)
-        .background(Color.white)
+        .background(Color(UIColor.secondarySystemGroupedBackground))
         .cornerRadius(14)
     }
 
@@ -467,24 +464,24 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .background(Color.white)
+        .background(Color(UIColor.secondarySystemGroupedBackground))
         .cornerRadius(14)
     }
 
     private var savedPrintersCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Danh sách máy in đã lưu").font(.subheadline.bold())
+            Text(appSettings.t("Danh sách máy in đã lưu", "Saved Printers")).font(.subheadline.bold())
             ForEach(printerStore.printers) { p in
                 let isActive = p.id == printerStore.activePrinter.id
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name + (isActive ? " [Đang chọn]" : ""))
+                        Text(p.name + (isActive ? appSettings.t(" [Đang chọn]", " [Active]") : ""))
                             .font(.subheadline.bold())
                             .foregroundColor(isActive ? .blue : .primary)
                         Text(p.subtitle).font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    Button("Từ xa") {
+                    Button(appSettings.t("Từ xa", "Remote")) {
                         editRemoteMode = p.remoteMode
                         editNgrokEndpoint = p.ngrokEndpoint
                         editVpnIp = p.remoteVpnIp
@@ -494,13 +491,13 @@ struct ContentView: View {
                     .font(.caption.bold())
                     .foregroundColor(.blue)
                     if printerStore.printers.count > 1 {
-                        Button("Xóa") { printerStore.delete(p) }
+                        Button(appSettings.t("Xóa", "Delete")) { printerStore.delete(p) }
                             .font(.caption)
                             .foregroundColor(.red)
                     }
                 }
                 .padding(10)
-                .background(isActive ? Color(red: 0.93, green: 0.96, blue: 1.0) : Color(red: 0.97, green: 0.98, blue: 0.99))
+                .background(isActive ? Color.blue.opacity(0.12) : Color(UIColor.tertiarySystemGroupedBackground))
                 .cornerRadius(8)
                 .onTapGesture {
                     printerStore.select(p)
@@ -509,7 +506,7 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .background(Color.white)
+        .background(Color(UIColor.secondarySystemGroupedBackground))
         .cornerRadius(14)
     }
 
@@ -554,7 +551,23 @@ struct ContentView: View {
 
     private var settingsTab: some View {
         Form {
-            Section("In từ xa qua Internet (Ngrok TCP & OpenVPN Padavan)") {
+            Section(appSettings.t("Giao diện & Ngôn ngữ", "Appearance & Language")) {
+                Picker(appSettings.t("Giao diện", "Theme"), selection: $appSettings.themeMode) {
+                    ForEach(AppThemeMode.allCases) { mode in
+                        Text(mode.title(isEnglish: appSettings.isEnglish)).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Picker(appSettings.t("Ngôn ngữ", "Language"), selection: $appSettings.language) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.displayName).tag(lang)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section(appSettings.t("In từ xa qua Internet (Ngrok TCP & OpenVPN Padavan)", "Remote Print (Ngrok TCP & Padavan OpenVPN)")) {
                 Text(vpnStatusText)
                     .font(.caption)
                     .foregroundColor(NetworkPrintClient.activeVpnInterfaceSummary() != nil ? .green : .secondary)

@@ -38,6 +38,7 @@ import com.sureshkumar.PrintDemo.R;
 import com.sureshkumar.PrintDemo.Util;
 import com.sureshkumar.PrintDemo.observers.Observable;
 import com.sureshkumar.PrintDemo.observers.Observer;
+import com.sureshkumar.PrintDemo.services.AppSettings;
 import com.sureshkumar.PrintDemo.services.CanonG1010RasterEncoder;
 import com.sureshkumar.PrintDemo.services.FileDownloader;
 import com.sureshkumar.PrintDemo.services.LanPrinterScanner;
@@ -73,7 +74,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private static final int COLOR_ACTIVE = 0xFF1A73E8;
     private static final int COLOR_INACTIVE = 0xFF64748B;
 
-    // Header
+    // Header & Root
+    private View mRootContainer, mBottomNavBar;
     private View mHeaderBanner, mViewStatusDot;
     private TextView mTvHeaderPrinterName, mTvHeaderStatus, mTvHeaderSubtitle;
 
@@ -101,6 +103,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private RadioButton mRbLpr, mRbRaw;
 
     // Settings tab
+    private RadioGroup mRgThemeMode, mRgLanguage;
+    private RadioButton mRbThemeSystem, mRbThemeLight, mRbThemeDark, mRbLangVi, mRbLangEn;
+    private TextView mTvAppearanceTitle, mTvThemeLabel, mTvLangLabel;
     private Button mBtnDownloadAndPrint, mBtnSystemPrintSettings;
     private Button mBtnOpenVpnConnect, mBtnTestVpnPrinter, mBtnPadavanNgrokGuide, mBtnPadavanVpnGuide;
     private TextView mTvVpnStatus;
@@ -128,6 +133,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         bindViews();
         loadActivePrinterToUi();
         setupListeners();
+        applyThemeAndLanguage();
         selectTab(0);
         checkActivePrinterOnline();
         requestNotificationPermissionIfNeeded();
@@ -155,6 +161,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     }
 
     private void bindViews() {
+        mRootContainer = findViewById(R.id.rootContainer);
+        mBottomNavBar = findViewById(R.id.bottomNavBar);
         mHeaderBanner = findViewById(R.id.headerBanner);
         mViewStatusDot = findViewById(R.id.viewStatusDot);
         mTvHeaderPrinterName = (TextView) findViewById(R.id.tvHeaderPrinterName);
@@ -215,6 +223,17 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mRbRaw = (RadioButton) findViewById(R.id.rbRaw);
         mBtnTestConnection = (Button) findViewById(R.id.btnTestConnection);
         mBtnSavePrinter = (Button) findViewById(R.id.btnSavePrinter);
+
+        mRgThemeMode = (RadioGroup) findViewById(R.id.rgThemeMode);
+        mRbThemeSystem = (RadioButton) findViewById(R.id.rbThemeSystem);
+        mRbThemeLight = (RadioButton) findViewById(R.id.rbThemeLight);
+        mRbThemeDark = (RadioButton) findViewById(R.id.rbThemeDark);
+        mRgLanguage = (RadioGroup) findViewById(R.id.rgLanguage);
+        mRbLangVi = (RadioButton) findViewById(R.id.rbLangVi);
+        mRbLangEn = (RadioButton) findViewById(R.id.rbLangEn);
+        mTvAppearanceTitle = (TextView) findViewById(R.id.tvAppearanceTitle);
+        mTvThemeLabel = (TextView) findViewById(R.id.tvThemeLabel);
+        mTvLangLabel = (TextView) findViewById(R.id.tvLangLabel);
 
         mTvVpnStatus = (TextView) findViewById(R.id.tvVpnStatus);
         mBtnOpenVpnConnect = (Button) findViewById(R.id.btnOpenVpnConnect);
@@ -558,7 +577,35 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             }
         });
 
-        // Settings Tab
+        // Settings Tab — Theme & Language
+        int savedTheme = AppSettings.getThemeMode(this);
+        if (savedTheme == AppSettings.THEME_LIGHT) mRbThemeLight.setChecked(true);
+        else if (savedTheme == AppSettings.THEME_DARK) mRbThemeDark.setChecked(true);
+        else mRbThemeSystem.setChecked(true);
+
+        if (AppSettings.isEnglish(this)) mRbLangEn.setChecked(true);
+        else mRbLangVi.setChecked(true);
+
+        mRgThemeMode.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                int mode = AppSettings.THEME_SYSTEM;
+                if (checkedId == R.id.rbThemeLight) mode = AppSettings.THEME_LIGHT;
+                else if (checkedId == R.id.rbThemeDark) mode = AppSettings.THEME_DARK;
+                AppSettings.setThemeMode(MyActivity.this, mode);
+                applyThemeAndLanguage();
+            }
+        });
+
+        mRgLanguage.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                String lang = (checkedId == R.id.rbLangEn) ? AppSettings.LANG_EN : AppSettings.LANG_VI;
+                AppSettings.setLanguage(MyActivity.this, lang);
+                applyThemeAndLanguage();
+            }
+        });
+
         mBtnOpenVpnConnect.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1591,6 +1638,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private void renderSavedPrintersList() {
         mContainerSavedPrinters.removeAllViews();
         List<PrinterProfile> all = PrinterProfile.loadAll(this);
+        boolean dark = AppSettings.isDarkMode(this);
         for (final PrinterProfile p : all) {
             boolean isActive = mActivePrinter != null && p.getId().equals(mActivePrinter.getId());
 
@@ -1598,7 +1646,9 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(20, 18, 20, 18);
-            row.setBackgroundColor(isActive ? 0xFFEFF6FF : 0xFFF8FAFC);
+            int bgActive = dark ? 0xFF1E3A5F : 0xFFEFF6FF;
+            int bgIdle = dark ? 0xFF0F172A : 0xFFF8FAFC;
+            row.setBackgroundColor(isActive ? bgActive : bgIdle);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 6, 0, 0);
@@ -1609,14 +1659,15 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView tvName = new TextView(this);
-            tvName.setText(p.getName() + (isActive ? "  [Đang chọn]" : ""));
-            tvName.setTextColor(isActive ? COLOR_ACTIVE : 0xFF1E293B);
+            String activeBadge = AppSettings.t(this, "  [Đang chọn]", "  [Active]");
+            tvName.setText(p.getName() + (isActive ? activeBadge : ""));
+            tvName.setTextColor(isActive ? (dark ? 0xFF60A5FA : COLOR_ACTIVE) : (dark ? 0xFFF1F5F9 : 0xFF1E293B));
             tvName.setTextSize(14f);
             tvName.setTypeface(null, android.graphics.Typeface.BOLD);
 
             TextView tvSub = new TextView(this);
             tvSub.setText(p.getSubtitle());
-            tvSub.setTextColor(0xFF64748B);
+            tvSub.setTextColor(dark ? 0xFF94A3B8 : 0xFF64748B);
             tvSub.setTextSize(12f);
 
             info.addView(tvName);
@@ -1624,8 +1675,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
             row.addView(info);
 
             TextView tvRemote = new TextView(this);
-            tvRemote.setText("Từ xa");
-            tvRemote.setTextColor(COLOR_ACTIVE);
+            tvRemote.setText(AppSettings.t(this, "Từ xa", "Remote"));
+            tvRemote.setTextColor(dark ? 0xFF60A5FA : COLOR_ACTIVE);
             tvRemote.setTypeface(null, android.graphics.Typeface.BOLD);
             tvRemote.setPadding(16, 8, 12, 8);
             tvRemote.setOnClickListener(new View.OnClickListener() {
@@ -1638,8 +1689,8 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
             if (all.size() > 1) {
                 TextView tvDel = new TextView(this);
-                tvDel.setText("Xóa");
-                tvDel.setTextColor(0xFFDC2626);
+                tvDel.setText(AppSettings.t(this, "Xóa", "Delete"));
+                tvDel.setTextColor(dark ? 0xFFF87171 : 0xFFDC2626);
                 tvDel.setPadding(20, 8, 8, 8);
                 tvDel.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -1796,6 +1847,104 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 if (uri != null) {
                     showSingleFilePrintOptionsDialog(uri, null);
                 }
+            }
+        }
+    }
+
+    private void applyThemeAndLanguage() {
+        boolean dark = AppSettings.isDarkMode(this);
+        boolean en = AppSettings.isEnglish(this);
+
+        // 1. Theme colors (Light / Dark)
+        if (mRootContainer != null) {
+            mRootContainer.setBackgroundColor(dark ? 0xFF0F172A : 0xFFF6F8FA);
+        }
+        if (mHeaderBanner != null) {
+            if (dark) mHeaderBanner.setBackgroundColor(0xFF1E293B);
+            else mHeaderBanner.setBackgroundResource(R.drawable.bg_header_banner);
+        }
+        if (mBottomNavBar != null) {
+            mBottomNavBar.setBackgroundColor(dark ? 0xFF1E293B : 0xFFFFFFFF);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                getWindow().setStatusBarColor(dark ? 0xFF0F172A : 0xFF1A73E8);
+            } catch (Exception ignored) {}
+        }
+
+        mTvHeaderPrinterName.setTextColor(dark ? 0xFFF8FAFC : 0xFF0F172A);
+        mTvHeaderStatus.setTextColor(dark ? 0xFFCBD5E1 : 0xFF334155);
+        mTvHeaderSubtitle.setTextColor(dark ? 0xFF94A3B8 : 0xFF475569);
+
+        styleViewTreeForTheme(mTabHome, dark);
+        styleViewTreeForTheme(mTabPrinters, dark);
+        styleViewTreeForTheme(mTabSettings, dark);
+
+        // 2. Language labels (Vi / En)
+        mTvNavHome.setText(en ? "Home" : "Trang chủ");
+        mTvNavPrinters.setText(en ? "Add/Switch" : "Máy in");
+        mTvNavSettings.setText(en ? "Settings" : "Cài đặt");
+
+        mTvAppearanceTitle.setText(en ? "Appearance & Language" : "Giao diện & Ngôn ngữ");
+        mTvThemeLabel.setText(en ? "Theme Mode:" : "Chế độ giao diện (Theme):");
+        mRbThemeSystem.setText(en ? "System" : "Hệ thống");
+        mRbThemeLight.setText(en ? "Light" : "Sáng");
+        mRbThemeDark.setText(en ? "Dark" : "Tối");
+        mTvLangLabel.setText(en ? "Language:" : "Ngôn ngữ (Language):");
+
+        mBtnScanLan.setText(mIsScanning
+                ? (en ? "Stop Scanning..." : "Dừng quét...")
+                : (en ? "Scan LAN Printers" : "Quét máy in trong mạng LAN"));
+        mBtnAddHpPrinter.setText(en
+                ? "+ Add HP Printer by IP Address (e.g. HP M402dw)"
+                : "+ Thêm máy in HP theo địa chỉ IP (VD: HP M402dw)");
+        mBtnTestConnection.setText(en ? "Test" : "Kiểm tra");
+        mBtnSavePrinter.setText(en ? "Save & Select Printer" : "Lưu & Chọn máy in");
+        mCbRemoteEnabled.setText(en
+                ? "Enable Remote Print (Ngrok TCP / OpenVPN) for this printer"
+                : "Bật in từ xa qua Internet (Ngrok TCP / OpenVPN) cho máy này");
+
+        mBtnOpenVpnConnect.setText(en ? "OpenVPN" : "Mở OpenVPN");
+        mBtnTestVpnPrinter.setText(en ? "Test Remote" : "Kiểm tra từ xa");
+        mBtnPadavanNgrokGuide.setText(en
+                ? "Padavan Ngrok TCP Setup Guide (No VPN Needed)"
+                : "Hướng dẫn Ngrok TCP trên Padavan (Không cần VPN)");
+        mBtnPadavanVpnGuide.setText(en
+                ? "Padavan OpenVPN Server Setup Guide"
+                : "Hướng dẫn bật OpenVPN Server trên Padavan");
+        mBtnDownloadAndPrint.setText(en
+                ? "Download PDF from URL & Print"
+                : "Tải file PDF từ URL & In ngay");
+        mBtnSystemPrintSettings.setText(en
+                ? "Enable Android System Print Service"
+                : "Bật dịch vụ in hệ thống Android (Print Service)");
+
+        refreshVpnStatusUi();
+        renderSavedPrintersList();
+    }
+
+    private void styleViewTreeForTheme(View view, boolean dark) {
+        if (view == null) return;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) view;
+            // Style cards that have elevation > 0 (card tiles)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && view.getElevation() > 0f && !(view instanceof Button)) {
+                view.setBackgroundResource(dark ? R.drawable.bg_card_tile_dark : R.drawable.bg_card_tile);
+            }
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                styleViewTreeForTheme(vg.getChildAt(i), dark);
+            }
+        } else if (view instanceof EditText) {
+            EditText et = (EditText) view;
+            et.setTextColor(dark ? 0xFFF8FAFC : 0xFF0F172A);
+            et.setHintTextColor(dark ? 0xFF64748B : 0xFF94A3B8);
+        } else if (view instanceof RadioButton || view instanceof CheckBox) {
+            ((TextView) view).setTextColor(dark ? 0xFFE2E8F0 : 0xFF1E293B);
+        } else if (view instanceof TextView && !(view instanceof Button)) {
+            int id = view.getId();
+            if (id != R.id.btnCancelActiveJob && id != R.id.btnViewQueue && id != R.id.tvVpnStatus) {
+                TextView tv = (TextView) view;
+                tv.setTextColor(dark ? 0xFFE2E8F0 : 0xFF1E293B);
             }
         }
     }

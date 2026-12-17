@@ -4,6 +4,7 @@ import SwiftUI
 struct PrinterOneApp: App {
     @StateObject private var printerStore = PrinterStore()
     @StateObject private var jobManager = PrintJobManager.shared
+    @StateObject private var appSettings = AppSettings.shared
     @State private var incomingURL: URL?
 
     var body: some Scene {
@@ -11,6 +12,8 @@ struct PrinterOneApp: App {
             ContentView(incomingURL: $incomingURL)
                 .environmentObject(printerStore)
                 .environmentObject(jobManager)
+                .environmentObject(appSettings)
+                .preferredColorScheme(appSettings.preferredColorScheme)
                 .onOpenURL { url in
                     if url.scheme == "printerone" {
                         // Handoff from Share Extension via App Group shared folder
