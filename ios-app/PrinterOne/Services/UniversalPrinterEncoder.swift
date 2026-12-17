@@ -50,7 +50,7 @@ final class UniversalPrinterEncoder {
 
         for _ in 0..<copies {
             for idx in pages {
-                if isCancelled() { throw CanonRasterError.cancelled }
+                if isCancelled() { throw NetworkPrintClient.PrintError.cancelled }
                 guard let page = doc.page(at: idx) else { continue }
                 let img = renderPdfPage(page, width: spec.w, height: spec.h, scaleMode: options.scaleMode)
                 let encoded = encodeSingleImage(
@@ -84,7 +84,7 @@ final class UniversalPrinterEncoder {
 
         for _ in 0..<copies {
             for img in images {
-                if isCancelled() { throw CanonRasterError.cancelled }
+                if isCancelled() { throw NetworkPrintClient.PrintError.cancelled }
                 let fitted = renderImage(img, width: spec.w, height: spec.h, scaleMode: options.scaleMode)
                 let encoded = encodeSingleImage(
                     mode: mode, image: fitted, w: spec.w, h: spec.h, dpi: spec.dpi,
@@ -98,7 +98,7 @@ final class UniversalPrinterEncoder {
         try outData.write(to: outURL, options: .atomic)
     }
 
-    private static func renderPdfPage(_ page: PDFPage, width: Int, height: Int, scaleMode: PrintScaleMode) -> UIImage {
+    private static func renderPdfPage(_ page: PDFPage, width: Int, height: Int, scaleMode: ScaleMode) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
         format.opaque = true
@@ -130,7 +130,7 @@ final class UniversalPrinterEncoder {
         }
     }
 
-    private static func renderImage(_ image: UIImage, width: Int, height: Int, scaleMode: PrintScaleMode) -> UIImage {
+    private static func renderImage(_ image: UIImage, width: Int, height: Int, scaleMode: ScaleMode) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
         format.opaque = true
