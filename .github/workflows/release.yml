@@ -136,8 +136,8 @@ jobs:
             libs/gson-2.2.4.jar \
             libs/itextpdf-5.4.3.jar
 
-          zip -j build/unsigned.apk build/dex/classes*.dex
-          (cd build/jniLibs && zip -r -0 ../../build/unsigned.apk lib)
+          zip -j -9 build/unsigned.apk build/dex/classes*.dex
+          (cd build/jniLibs && zip -r -9 ../../build/unsigned.apk lib)
 
           "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk
 
