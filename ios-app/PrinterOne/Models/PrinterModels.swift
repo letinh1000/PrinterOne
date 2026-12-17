@@ -26,19 +26,39 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
     case color = "CANON_G1010_COLOR"
     case hpPdfDirect = "HP_PDF_DIRECT"
     case hpPdfColor = "HP_PDF_COLOR"
+    case pcl5 = "GENERIC_PCL5"
+    case postScript = "GENERIC_POSTSCRIPT"
+    case brotherBrlaser = "BROTHER_BRLASER"
+    case epsonEscp24 = "EPSON_ESCP24"
+    case pwgRaster = "GENERIC_PWG"
+    case pcl3 = "GENERIC_PCL3"
+    case thermalTspl = "THERMAL_TSPL_100X150"
+    case thermalZpl = "THERMAL_ZPL"
+    case thermalEpl2 = "THERMAL_EPL2"
+    case thermalCpcl = "THERMAL_CPCL"
+    case thermalEzpl = "THERMAL_EZPL"
+    case thermalBrotherQl = "THERMAL_BROTHER_QL"
     case thermal80mm = "THERMAL_ESCPOS_80"
     case thermal58mm = "THERMAL_ESCPOS_58"
-    case thermalTspl = "THERMAL_TSPL_100X150"
     case rawPassthrough = "RAW_PASSTHROUGH"
     var id: String { rawValue }
     var isHpPdfDirect: Bool { self == .hpPdfDirect || self == .hpPdfColor }
     var isThermalEscPos: Bool { self == .thermal80mm || self == .thermal58mm }
     var isThermalTspl: Bool { self == .thermalTspl }
+    var isUniversalDriver: Bool {
+        switch self {
+        case .pcl5, .postScript, .brotherBrlaser, .epsonEscp24, .pwgRaster, .pcl3,
+             .thermalZpl, .thermalEpl2, .thermalCpcl, .thermalEzpl, .thermalBrotherQl:
+            return true
+        default:
+            return false
+        }
+    }
     var thermalWidthPx: Int { self == .thermal58mm ? ThermalEscPosEncoder.width58mmPx : ThermalEscPosEncoder.width80mmPx }
     var supportsColor: Bool {
         switch self {
-        case .hpPdfDirect, .thermal80mm, .thermal58mm, .thermalTspl, .rawPassthrough: return false
         case .bw, .color, .hpPdfColor: return true
+        default: return false
         }
     }
     var displayName: String {
@@ -47,41 +67,66 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
         case .color: return "Canon PIXMA G-series (Màu mặc định)"
         case .hpPdfDirect: return "HP / Laser / AirPrint Đơn sắc (PDF/PJL)"
         case .hpPdfColor: return "HP / Epson / AirPrint Màu (PDF/PJL)"
-        case .thermal80mm: return "Máy in nhiệt ESC/POS 80mm (Xprinter/Bill)"
-        case .thermal58mm: return "Máy in nhiệt ESC/POS 58mm (Mini Bill)"
-        case .thermalTspl: return "Máy in tem vận đơn TSPL (XP-420B/470B - 100×150mm)"
+        case .pcl5: return "Văn phòng chuẩn PCL 5/5e (HP/Ricoh/Pantum/Lexmark)"
+        case .postScript: return "PostScript L2 / BR-Script / Kyocera KPDL"
+        case .brotherBrlaser: return "Brother Laser GDI (brlaser: HL/DCP/MFC)"
+        case .epsonEscp24: return "Máy in kim Epson LQ 24-pin (ESC/P)"
+        case .pwgRaster: return "IEEE PWG-Raster Driverless (RaS2)"
+        case .pcl3: return "PCL 3 / PCL 4 (HP DeskJet / LaserJet đời cũ)"
+        case .thermalTspl: return "Tem vận đơn TSPL/TSPL2 (XP-420B/470B/TSC)"
+        case .thermalZpl: return "Tem công nghiệp Zebra ZPL II (ZD/GK/ZT/Honeywell)"
+        case .thermalEpl2: return "Tem Zebra / Eltron EPL2 (LP2844/TLP2844)"
+        case .thermalCpcl: return "Tem di động CPCL (Zebra QLn/HPRT/Bixolon)"
+        case .thermalEzpl: return "Tem Godex EZPL (G500/G300/EZ1100+/RT700)"
+        case .thermalBrotherQl: return "Tem Brother QL Raster (QL-500 → QL-820NWB)"
+        case .thermal80mm: return "Hóa đơn nhiệt ESC/POS 80mm (K80)"
+        case .thermal58mm: return "Hóa đơn nhiệt ESC/POS 58mm (K58)"
         case .rawPassthrough: return "Raw Pass-through (.prn / .pcl / TSPL)"
         }
     }
     static func suggestDriver(for name: String) -> PrintColorMode {
         let lower = name.lowercased()
+        if lower.contains("ql-5") || lower.contains("ql-6") || lower.contains("ql-7")
+            || lower.contains("ql-8") || lower.contains("brother ql") { return .thermalBrotherQl }
+        if lower.contains("zpl") || lower.contains("zebra") || lower.contains("zd2")
+            || lower.contains("zd4") || lower.contains("zd6") || lower.contains("gk420")
+            || lower.contains("zt230") || lower.contains("zt410") || lower.contains("honeywell")
+            || lower.contains("pc42") { return .thermalZpl }
+        if lower.contains("epl") || lower.contains("lp2844") || lower.contains("tlp2844") || lower.contains("eltron") { return .thermalEpl2 }
+        if lower.contains("cpcl") || lower.contains("qln") || lower.contains("rw420") || lower.contains("spp-") { return .thermalCpcl }
+        if lower.contains("ezpl") || lower.contains("godex") || lower.contains("g500")
+            || lower.contains("g300") || lower.contains("ez1100") || lower.contains("rt700") { return .thermalEzpl }
         if lower.contains("420b") || lower.contains("470b") || lower.contains("490b")
             || lower.contains("350b") || lower.contains("365b") || lower.contains("tspl")
             || lower.contains("gprinter") || lower.contains("tsc") || lower.contains("n41")
-            || lower.contains("label") || lower.contains("tem") {
-            return .thermalTspl
-        }
+            || lower.contains("label") || lower.contains("tem") { return .thermalTspl }
         if lower.contains("58mm") || lower.contains("xp-58") || lower.contains("k58") { return .thermal58mm }
         if lower.contains("xprinter") || lower.contains("80mm") || lower.contains("zywell")
             || lower.contains("hprt") || lower.contains("thermal") || lower.contains("escpos")
-            || lower.contains("bill") || lower.contains("tm-t") {
-            return .thermal80mm
-        }
+            || lower.contains("bill") || lower.contains("tm-t") { return .thermal80mm }
+        if lower.contains("lq-3") || lower.contains("lq-5") || lower.contains("lq-6")
+            || lower.contains("lq-2") || lower.contains("escp") || lower.contains("kim") { return .epsonEscp24 }
+        if lower.contains("hl-11") || lower.contains("hl-12") || lower.contains("hl-20")
+            || lower.contains("hl-21") || lower.contains("hl-22") || lower.contains("hl-l23")
+            || lower.contains("dcp-15") || lower.contains("dcp-16") || lower.contains("dcp-70")
+            || lower.contains("dcp-l25") || lower.contains("mfc-73") || lower.contains("mfc-l27")
+            || lower.contains("brlaser") { return .brotherBrlaser }
+        if lower.contains("postscript") || lower.contains("br-script") || lower.contains("kpdl")
+            || lower.contains("kyocera") || lower.contains("ecosys") || lower.contains("hl-l5") { return .postScript }
+        if lower.contains("pcl5") || lower.contains("1320") || lower.contains("p2015")
+            || lower.contains("p2055") || lower.contains("ricoh") || lower.contains("lexmark")
+            || lower.contains("pantum") || lower.contains("xerox") { return .pcl5 }
+        if lower.contains("pcl3") || lower.contains("pcl4") { return .pcl3 }
+        if lower.contains("pwg") || lower.contains("urf") { return .pwgRaster }
         if lower.contains("canon") || lower.contains("g1010") || lower.contains("g2010")
-            || lower.contains("g3010") || lower.contains("pixma") {
-            return .bw
-        }
+            || lower.contains("g3010") || lower.contains("pixma") { return .bw }
         if lower.contains("color") || lower.contains("officejet") || lower.contains("deskjet")
             || lower.contains("envy") || lower.contains("smart tank") || lower.contains("ecotank")
-            || lower.contains("epson") {
-            return .hpPdfColor
-        }
+            || lower.contains("epson") { return .hpPdfColor }
         if lower.contains("hp") || lower.contains("m402") || lower.contains("m404")
             || lower.contains("m426") || lower.contains("m428") || lower.contains("laser")
-            || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh")
-            || lower.contains("esp32") || lower.contains("airprint") || lower.contains("lbp") {
-            return .hpPdfDirect
-        }
+            || lower.contains("brother") || lower.contains("esp32") || lower.contains("airprint")
+            || lower.contains("lbp") { return .hpPdfDirect }
         return .bw
     }
 }

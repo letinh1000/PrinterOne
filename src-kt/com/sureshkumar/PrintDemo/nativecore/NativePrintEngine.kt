@@ -63,6 +63,21 @@ object NativePrintEngine {
     private external fun nativeInspectHeavyFile(filePath: String): String?
 
     @JvmStatic
+    private external fun nativeEncodeUniversalPage(
+        driverId: Int,
+        argbPixels: IntArray,
+        srcW: Int,
+        srcH: Int,
+        dpi: Int,
+        isFirstPage: Boolean,
+        isLastPage: Boolean,
+        ditherMode: Int,
+        brightness: Int,
+        darkness: Int,
+        contrast: Int
+    ): ByteArray?
+
+    @JvmStatic
     fun getEngineSummary(): String {
         if (!isAvailable) return "Kotlin + JVM Fallback (Native Rust NDK unavailable on this ABI)"
         return try {
@@ -119,6 +134,31 @@ object NativePrintEngine {
             nativeStreamFileRawTcp(file.absolutePath, host, port, timeoutMs)
         } catch (_: Throwable) {
             -1L
+        }
+    }
+
+    @JvmStatic
+    fun encodeUniversalPageOrNull(
+        driverId: Int,
+        argbPixels: IntArray,
+        srcW: Int,
+        srcH: Int,
+        dpi: Int,
+        isFirstPage: Boolean,
+        isLastPage: Boolean,
+        ditherMode: Int,
+        brightness: Int,
+        darkness: Int,
+        contrast: Int
+    ): ByteArray? {
+        if (!isAvailable) return null
+        return try {
+            nativeEncodeUniversalPage(
+                driverId, argbPixels, srcW, srcH, dpi,
+                isFirstPage, isLastPage, ditherMode, brightness, darkness, contrast
+            )
+        } catch (_: Throwable) {
+            null
         }
     }
 

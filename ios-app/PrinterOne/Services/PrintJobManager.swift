@@ -191,6 +191,7 @@ final class PrintJobManager: ObservableObject {
             let isHpDirect = job.profile.colorMode.isHpPdfDirect || job.profile.protocol == .ipp
             let isThermal = job.profile.colorMode.isThermalEscPos
             let isTspl = job.profile.colorMode.isThermalTspl
+            let isUniversal = job.profile.colorMode.isUniversalDriver
             let thermalW = job.profile.colorMode.thermalWidthPx
 
             switch job.type {
@@ -199,6 +200,22 @@ final class PrintJobManager: ObservableObject {
             case .pdf(let url):
                 if job.profile.colorMode == .rawPassthrough {
                     payloadURL = url
+                } else if isUniversal {
+                    try await Task.detached(priority: .userInitiated) {
+                        try UniversalPrinterEncoder.encodePDF(
+                            mode: job.profile.colorMode,
+                            pdfURL: url, outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    }.value
+                    payloadURL = tempPrn
                 } else if isTspl {
                     try await Task.detached(priority: .userInitiated) {
                         try ThermalTsplEncoder.encodePDF(
@@ -331,7 +348,20 @@ final class PrintJobManager: ObservableObject {
                 }
             case .images(let imgs):
                 try await Task.detached(priority: .userInitiated) {
-                    if isTspl {
+                    if isUniversal {
+                        try UniversalPrinterEncoder.encodeImages(
+                            mode: job.profile.colorMode,
+                            images: imgs, outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isTspl {
                         try ThermalTsplEncoder.encodeImages(
                             images: imgs, outURL: tempPrn, options: job.options,
                             isCancelled: { job.isCancelled },
@@ -386,7 +416,43 @@ final class PrintJobManager: ObservableObject {
             case .text(let tTitle, let tBody):
                 let img = CanonG1010RasterEncoder.createTextDocumentImage(title: tTitle, body: tBody)
                 try await Task.detached(priority: .userInitiated) {
-                    if isHpDirect {
+                    if isUniversal {
+                        try UniversalPrinterEncoder.encodeImages(
+                            mode: job.profile.colorMode, images: [img], outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isTspl {
+                        try ThermalTsplEncoder.encodeImages(
+                            images: [img], outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isThermal {
+                        try ThermalEscPosEncoder.encodeImages(
+                            images: [img], outURL: tempPrn, paperWidthPx: thermalW, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isHpDirect {
                         try HpPdfDirectEncoder.encodeImages(
                             images: [img], outURL: tempPrn, options: job.options, jobName: job.title,
                             isCancelled: { job.isCancelled },
@@ -417,7 +483,43 @@ final class PrintJobManager: ObservableObject {
             case .testPage:
                 let img = CanonG1010RasterEncoder.createTestPageImage(profile: job.profile)
                 try await Task.detached(priority: .userInitiated) {
-                    if isHpDirect {
+                    if isUniversal {
+                        try UniversalPrinterEncoder.encodeImages(
+                            mode: job.profile.colorMode, images: [img], outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isTspl {
+                        try ThermalTsplEncoder.encodeImages(
+                            images: [img], outURL: tempPrn, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isThermal {
+                        try ThermalEscPosEncoder.encodeImages(
+                            images: [img], outURL: tempPrn, paperWidthPx: thermalW, options: job.options,
+                            isCancelled: { job.isCancelled },
+                            onProgress: { pct, msg in
+                                Task { @MainActor in
+                                    job.progress = max(2, pct / 2)
+                                    job.statusMessage = msg
+                                    self.objectWillChange.send()
+                                }
+                            }
+                        )
+                    } else if isHpDirect {
                         try HpPdfDirectEncoder.encodeImages(
                             images: [img], outURL: tempPrn, options: job.options, jobName: job.title,
                             isCancelled: { job.isCancelled },

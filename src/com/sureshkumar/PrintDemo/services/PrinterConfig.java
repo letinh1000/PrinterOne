@@ -21,6 +21,17 @@ public class PrinterConfig {
     public static final String MODE_THERMAL_80MM = "THERMAL_ESCPOS_80";    // ESC/POS Thermal 80mm (576px)
     public static final String MODE_THERMAL_58MM = "THERMAL_ESCPOS_58";    // ESC/POS Thermal 58mm (384px)
     public static final String MODE_THERMAL_TSPL = "THERMAL_TSPL_100X150"; // TSPL/TSPL2 Shipping label 100x150mm
+    public static final String MODE_PCL5 = "GENERIC_PCL5";                 // PCL 5 / 5e / 5c (HP/Ricoh/Lexmark/Pantum)
+    public static final String MODE_POSTSCRIPT = "GENERIC_POSTSCRIPT";     // PostScript Level 2 / BR-Script / KPDL
+    public static final String MODE_BROTHER_BRLASER = "BROTHER_BRLASER";   // Brother Laser GDI (HL/DCP/MFC)
+    public static final String MODE_EPSON_ESCP24 = "EPSON_ESCP24";         // Epson ESC/P 24-pin (LQ-310/300+II/350/590)
+    public static final String MODE_THERMAL_ZPL = "THERMAL_ZPL";           // Zebra ZPL II (^GFA)
+    public static final String MODE_THERMAL_EPL2 = "THERMAL_EPL2";         // Zebra / Eltron EPL2 (GW)
+    public static final String MODE_THERMAL_CPCL = "THERMAL_CPCL";         // CPCL Mobile Label (EG)
+    public static final String MODE_THERMAL_EZPL = "THERMAL_EZPL";         // Godex EZPL (Q)
+    public static final String MODE_THERMAL_BROTHER_QL = "THERMAL_BROTHER_QL"; // Brother QL Raster (300 dpi)
+    public static final String MODE_PWG_RASTER = "GENERIC_PWG";            // IEEE PWG-Raster (RaS2)
+    public static final String MODE_PCL3 = "GENERIC_PCL3";                 // PCL 3 / PCL 4 Legacy
     public static final String MODE_RAW_PASSTHROUGH = "RAW_PASSTHROUGH";
 
     public static final String DEFAULT_ROUTER_IP = "192.168.11.10";
@@ -334,12 +345,49 @@ public class PrinterConfig {
         return true;
     }
 
+    public int getUniversalRustDriverId() {
+        if (MODE_PCL5.equalsIgnoreCase(printMode)) return 1;
+        if (MODE_POSTSCRIPT.equalsIgnoreCase(printMode)) return 2;
+        if (MODE_BROTHER_BRLASER.equalsIgnoreCase(printMode)) return 3;
+        if (MODE_EPSON_ESCP24.equalsIgnoreCase(printMode)) return 4;
+        if (MODE_THERMAL_ZPL.equalsIgnoreCase(printMode)) return 5;
+        if (MODE_THERMAL_EPL2.equalsIgnoreCase(printMode)) return 6;
+        if (MODE_THERMAL_CPCL.equalsIgnoreCase(printMode)) return 7;
+        if (MODE_THERMAL_EZPL.equalsIgnoreCase(printMode)) return 8;
+        if (MODE_THERMAL_BROTHER_QL.equalsIgnoreCase(printMode)) return 9;
+        if (MODE_PWG_RASTER.equalsIgnoreCase(printMode)) return 10;
+        if (MODE_PCL3.equalsIgnoreCase(printMode)) return 11;
+        return 0;
+    }
+
     /**
      * Smart driver auto-detection based on printer name / model string.
      */
     public static String suggestDriverForName(String printerName) {
         if (printerName == null || printerName.trim().isEmpty()) return MODE_CANON_G1010_BW;
         String lower = printerName.toLowerCase();
+        // Brother QL thermal label printers
+        if (lower.contains("ql-5") || lower.contains("ql-6") || lower.contains("ql-7")
+                || lower.contains("ql-8") || lower.contains("brother ql")) {
+            return MODE_THERMAL_BROTHER_QL;
+        }
+        // Zebra ZPL II / EPL2 / CPCL / Godex EZPL
+        if (lower.contains("zpl") || lower.contains("zebra") || lower.contains("zd2")
+                || lower.contains("zd4") || lower.contains("zd6") || lower.contains("gk420")
+                || lower.contains("zt230") || lower.contains("zt410") || lower.contains("honeywell")
+                || lower.contains("pc42")) {
+            return MODE_THERMAL_ZPL;
+        }
+        if (lower.contains("epl") || lower.contains("lp2844") || lower.contains("tlp2844") || lower.contains("eltron")) {
+            return MODE_THERMAL_EPL2;
+        }
+        if (lower.contains("cpcl") || lower.contains("qln") || lower.contains("rw420") || lower.contains("spp-")) {
+            return MODE_THERMAL_CPCL;
+        }
+        if (lower.contains("ezpl") || lower.contains("godex") || lower.contains("g500")
+                || lower.contains("g300") || lower.contains("ez1100") || lower.contains("rt700")) {
+            return MODE_THERMAL_EZPL;
+        }
         // TSPL/TSPL2 Shipping label printers (XP-420B/470B/350B/365B, HPRT N41, TSC, Gprinter)
         if (lower.contains("420b") || lower.contains("470b") || lower.contains("490b")
                 || lower.contains("350b") || lower.contains("365b") || lower.contains("tspl")
@@ -356,6 +404,36 @@ public class PrinterConfig {
                 || lower.contains("pos-") || lower.contains("bill") || lower.contains("tm-t")) {
             return MODE_THERMAL_80MM;
         }
+        // Epson 24-pin Dot Matrix (LQ-310, LQ-300+II, LQ-350, LQ-590, LQ-2190)
+        if (lower.contains("lq-3") || lower.contains("lq-5") || lower.contains("lq-6")
+                || lower.contains("lq-2") || lower.contains("escp") || lower.contains("kim")) {
+            return MODE_EPSON_ESCP24;
+        }
+        // Brother Laser GDI (brlaser)
+        if (lower.contains("hl-11") || lower.contains("hl-12") || lower.contains("hl-20")
+                || lower.contains("hl-21") || lower.contains("hl-22") || lower.contains("hl-l23")
+                || lower.contains("dcp-15") || lower.contains("dcp-16") || lower.contains("dcp-70")
+                || lower.contains("dcp-l25") || lower.contains("mfc-73") || lower.contains("mfc-l27")
+                || lower.contains("brlaser")) {
+            return MODE_BROTHER_BRLASER;
+        }
+        // PostScript / BR-Script / KPDL (Kyocera, Brother Enterprise)
+        if (lower.contains("postscript") || lower.contains("br-script") || lower.contains("kpdl")
+                || lower.contains("kyocera") || lower.contains("ecosys") || lower.contains("hl-l5")) {
+            return MODE_POSTSCRIPT;
+        }
+        // PCL 5 / PCL 3 / PWG-Raster
+        if (lower.contains("pcl5") || lower.contains("1320") || lower.contains("p2015")
+                || lower.contains("p2055") || lower.contains("ricoh") || lower.contains("lexmark")
+                || lower.contains("pantum") || lower.contains("xerox")) {
+            return MODE_PCL5;
+        }
+        if (lower.contains("pcl3") || lower.contains("pcl4")) {
+            return MODE_PCL3;
+        }
+        if (lower.contains("pwg") || lower.contains("urf")) {
+            return MODE_PWG_RASTER;
+        }
         // Canon PIXMA G-series / Inkjet / Padavan router
         if (lower.contains("canon") || lower.contains("g1010") || lower.contains("g2010")
                 || lower.contains("g3010") || lower.contains("pixma")) {
@@ -370,8 +448,8 @@ public class PrinterConfig {
         // Monochrome Laser printers & ESP32 AirPrint
         if (lower.contains("hp") || lower.contains("m402") || lower.contains("m404") || lower.contains("m426")
                 || lower.contains("m428") || lower.contains("m102") || lower.contains("m12") || lower.contains("laser")
-                || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh")
-                || lower.contains("esp32") || lower.contains("airprint") || lower.contains("lbp")) {
+                || lower.contains("brother") || lower.contains("esp32") || lower.contains("airprint")
+                || lower.contains("lbp")) {
             return MODE_HP_PDF_DIRECT;
         }
         return MODE_CANON_G1010_BW;
@@ -380,9 +458,20 @@ public class PrinterConfig {
     public static String getDriverDisplayName(String mode) {
         if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(mode)) return "HP / Laser / AirPrint Đơn sắc (PDF/PJL)";
         if (MODE_HP_PDF_COLOR.equalsIgnoreCase(mode)) return "HP / Epson / AirPrint Màu (PDF/PJL)";
-        if (MODE_THERMAL_80MM.equalsIgnoreCase(mode)) return "Máy in nhiệt ESC/POS 80mm (Xprinter/Bill)";
-        if (MODE_THERMAL_58MM.equalsIgnoreCase(mode)) return "Máy in nhiệt ESC/POS 58mm (Mini Bill)";
-        if (MODE_THERMAL_TSPL.equalsIgnoreCase(mode)) return "Máy in tem vận đơn TSPL (XP-420B/470B - 100×150mm)";
+        if (MODE_PCL5.equalsIgnoreCase(mode)) return "Văn phòng chuẩn PCL 5/5e (HP/Ricoh/Pantum/Lexmark)";
+        if (MODE_POSTSCRIPT.equalsIgnoreCase(mode)) return "PostScript L2 / BR-Script / Kyocera KPDL";
+        if (MODE_BROTHER_BRLASER.equalsIgnoreCase(mode)) return "Brother Laser GDI (brlaser: HL/DCP/MFC)";
+        if (MODE_EPSON_ESCP24.equalsIgnoreCase(mode)) return "Máy in kim Epson LQ 24-pin (ESC/P)";
+        if (MODE_PWG_RASTER.equalsIgnoreCase(mode)) return "IEEE PWG-Raster Driverless (RaS2)";
+        if (MODE_PCL3.equalsIgnoreCase(mode)) return "PCL 3 / PCL 4 (HP DeskJet / LaserJet đời cũ)";
+        if (MODE_THERMAL_TSPL.equalsIgnoreCase(mode)) return "Tem vận đơn TSPL/TSPL2 (XP-420B/470B/TSC)";
+        if (MODE_THERMAL_ZPL.equalsIgnoreCase(mode)) return "Tem công nghiệp Zebra ZPL II (ZD/GK/ZT/Honeywell)";
+        if (MODE_THERMAL_EPL2.equalsIgnoreCase(mode)) return "Tem Zebra / Eltron EPL2 (LP2844/TLP2844)";
+        if (MODE_THERMAL_CPCL.equalsIgnoreCase(mode)) return "Tem di động CPCL (Zebra QLn/HPRT/Bixolon)";
+        if (MODE_THERMAL_EZPL.equalsIgnoreCase(mode)) return "Tem Godex EZPL (G500/G300/EZ1100+/RT700)";
+        if (MODE_THERMAL_BROTHER_QL.equalsIgnoreCase(mode)) return "Tem Brother QL Raster (QL-500 → QL-820NWB)";
+        if (MODE_THERMAL_80MM.equalsIgnoreCase(mode)) return "Hóa đơn nhiệt ESC/POS 80mm (K80)";
+        if (MODE_THERMAL_58MM.equalsIgnoreCase(mode)) return "Hóa đơn nhiệt ESC/POS 58mm (K58)";
         if (MODE_CANON_G1010_COLOR.equalsIgnoreCase(mode)) return "Canon PIXMA G-series (Màu mặc định)";
         if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(mode)) return "Raw Pass-through (.prn / .pcl / TSPL)";
         return "Canon PIXMA G-series (Đen trắng / Màu)";

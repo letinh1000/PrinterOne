@@ -33,6 +33,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import com.sureshkumar.PrintDemo.kotlin.PrintWorkflowCoordinator;
+import com.sureshkumar.PrintDemo.kotlin.UniversalDriverEncoder;
 import com.sureshkumar.PrintDemo.nativecore.HeavyFileInfo;
 
 /**
@@ -415,6 +416,9 @@ public class PrintJobManager {
             if (effectiveType == PrintJob.TYPE_PDF
                     && !job.printerConfig.isRawPassthrough()
                     && !job.printerConfig.isHpPdfDirect()
+                    && job.printerConfig.getUniversalRustDriverId() == 0
+                    && !job.printerConfig.isThermalTspl()
+                    && !job.printerConfig.isThermalEscPos()
                     && !job.sourceFiles.isEmpty()) {
                 File pdfFile = job.sourceFiles.get(0);
                 int totalPdfPages = CanonG1010RasterEncoder.getPdfPageCount(pdfFile);
@@ -456,7 +460,50 @@ public class PrintJobManager {
                     }
                 };
 
-                if (job.printerConfig.isThermalTspl()) {
+                int universalDriverId = job.printerConfig.getUniversalRustDriverId();
+                if (universalDriverId > 0) {
+                    job.statusMessage = "Đang mã hóa bằng Rust NDK (" + PrinterConfig.getDriverDisplayName(job.printerConfig.getPrintMode()) + ")...";
+                    notifyQueueUpdated();
+                    if (effectiveType == PrintJob.TYPE_PDF) {
+                        UniversalDriverEncoder.encodePdf(
+                                universalDriverId, job.sourceFiles.get(0), tempPrn,
+                                job.options.fromPage, job.options.toPage, job.options.pageFilter,
+                                job.options.reverseOrder, job.options.copies, job.options.scaleMode,
+                                job.options.ditherMode, job.options.brightness, job.options.darkness,
+                                job.options.contrast, job.cancelFlag);
+                    } else if (effectiveType == PrintJob.TYPE_IMAGE || effectiveType == PrintJob.TYPE_MULTI_IMAGE) {
+                        Bitmap bmp = CanonG1010RasterEncoder.decodeSampledBitmap(job.sourceFiles.get(0), 2400, 3400);
+                        if (bmp == null) throw new IOException("Không giải mã được ảnh: " + job.title);
+                        try {
+                            UniversalDriverEncoder.encodeBitmap(
+                                    universalDriverId, bmp, tempPrn, job.options.copies, job.options.scaleMode,
+                                    job.options.ditherMode, job.options.brightness, job.options.darkness,
+                                    job.options.contrast, job.cancelFlag);
+                        } finally {
+                            bmp.recycle();
+                        }
+                    } else if (effectiveType == PrintJob.TYPE_TEXT) {
+                        Bitmap textBmp = CanonG1010RasterEncoder.createTextDocumentBitmap(job.textTitle, job.textBody);
+                        try {
+                            UniversalDriverEncoder.encodeBitmap(
+                                    universalDriverId, textBmp, tempPrn, job.options.copies, job.options.scaleMode,
+                                    job.options.ditherMode, job.options.brightness, job.options.darkness,
+                                    job.options.contrast, job.cancelFlag);
+                        } finally {
+                            textBmp.recycle();
+                        }
+                    } else {
+                        Bitmap testBmp = CanonG1010RasterEncoder.createTestPageBitmap(job.printerConfig);
+                        try {
+                            UniversalDriverEncoder.encodeBitmap(
+                                    universalDriverId, testBmp, tempPrn, job.options.copies, job.options.scaleMode,
+                                    job.options.ditherMode, job.options.brightness, job.options.darkness,
+                                    job.options.contrast, job.cancelFlag);
+                        } finally {
+                            testBmp.recycle();
+                        }
+                    }
+                } else if (job.printerConfig.isThermalTspl()) {
                     if (effectiveType == PrintJob.TYPE_PDF) {
                         ThermalTsplEncoder.encodePdf(job.sourceFiles.get(0), tempPrn, job.options, job.cancelFlag, encodeListener);
                     } else if (effectiveType == PrintJob.TYPE_IMAGE || effectiveType == PrintJob.TYPE_MULTI_IMAGE) {

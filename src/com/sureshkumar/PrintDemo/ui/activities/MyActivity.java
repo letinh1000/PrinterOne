@@ -103,6 +103,29 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
     private LinearLayout mContainerDiscoveredPrinters, mContainerSavedPrinters;
     private EditText mEtPrinterName, mEtRouterIp, mEtVpnIp, mEtVpnPort, mEtPort, mEtQueueName;
     private CheckBox mCbRemoteEnabled;
+    private static final String[] ALL_FORM_DRIVER_MODES = new String[]{
+            "AUTO",
+            PrinterConfig.MODE_CANON_G1010_BW,
+            PrinterConfig.MODE_CANON_G1010_COLOR,
+            PrinterConfig.MODE_HP_PDF_DIRECT,
+            PrinterConfig.MODE_HP_PDF_COLOR,
+            PrinterConfig.MODE_PCL5,
+            PrinterConfig.MODE_POSTSCRIPT,
+            PrinterConfig.MODE_BROTHER_BRLASER,
+            PrinterConfig.MODE_EPSON_ESCP24,
+            PrinterConfig.MODE_PWG_RASTER,
+            PrinterConfig.MODE_PCL3,
+            PrinterConfig.MODE_THERMAL_TSPL,
+            PrinterConfig.MODE_THERMAL_ZPL,
+            PrinterConfig.MODE_THERMAL_EPL2,
+            PrinterConfig.MODE_THERMAL_CPCL,
+            PrinterConfig.MODE_THERMAL_EZPL,
+            PrinterConfig.MODE_THERMAL_BROTHER_QL,
+            PrinterConfig.MODE_THERMAL_80MM,
+            PrinterConfig.MODE_THERMAL_58MM,
+            PrinterConfig.MODE_RAW_PASSTHROUGH
+    };
+
     private Spinner mSpFormPrintMode;
     private RadioGroup mRgProtocol;
     private RadioButton mRbLpr, mRbRaw, mRbIpp;
@@ -216,18 +239,12 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         mEtPrinterName = (EditText) findViewById(R.id.etPrinterName);
         mSpFormPrintMode = (Spinner) findViewById(R.id.spFormPrintMode);
-        mSpFormPrintMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{
-                        "Tự động nhận diện theo tên máy in (Auto)",
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_CANON_G1010_BW),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_CANON_G1010_COLOR),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_DIRECT),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_COLOR),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_80MM),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_58MM),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_THERMAL_TSPL),
-                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_RAW_PASSTHROUGH)
-                }));
+        String[] driverLabels = new String[ALL_FORM_DRIVER_MODES.length];
+        driverLabels[0] = "Tự động nhận diện theo tên máy in (Auto)";
+        for (int i = 1; i < ALL_FORM_DRIVER_MODES.length; i++) {
+            driverLabels[i] = PrinterConfig.getDriverDisplayName(ALL_FORM_DRIVER_MODES[i]);
+        }
+        mSpFormPrintMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, driverLabels));
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
         mEtVpnIp = (EditText) findViewById(R.id.etVpnIp);
         mEtVpnPort = (EditText) findViewById(R.id.etVpnPort);
@@ -299,23 +316,14 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         }
 
         String mode = mActivePrinter.getPrintMode();
-        if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mode)) {
-            mSpFormPrintMode.setSelection(2);
-        } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mode)) {
-            mSpFormPrintMode.setSelection(3);
-        } else if (PrinterConfig.MODE_HP_PDF_COLOR.equals(mode)) {
-            mSpFormPrintMode.setSelection(4);
-        } else if (PrinterConfig.MODE_THERMAL_80MM.equals(mode)) {
-            mSpFormPrintMode.setSelection(5);
-        } else if (PrinterConfig.MODE_THERMAL_58MM.equals(mode)) {
-            mSpFormPrintMode.setSelection(6);
-        } else if (PrinterConfig.MODE_THERMAL_TSPL.equals(mode)) {
-            mSpFormPrintMode.setSelection(7);
-        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
-            mSpFormPrintMode.setSelection(8);
-        } else {
-            mSpFormPrintMode.setSelection(1);
+        int matchedIdx = 1;
+        for (int i = 1; i < ALL_FORM_DRIVER_MODES.length; i++) {
+            if (ALL_FORM_DRIVER_MODES[i].equalsIgnoreCase(mode)) {
+                matchedIdx = i;
+                break;
+            }
         }
+        mSpFormPrintMode.setSelection(matchedIdx);
 
         updateWifiSignalHeader();
         renderSavedPrintersList();
@@ -1441,15 +1449,11 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         String selectedMode = PrinterConfig.suggestDriverForName(name);
         if (mSpFormPrintMode != null) {
             int pos = mSpFormPrintMode.getSelectedItemPosition();
-            if (pos == 0) selectedMode = PrinterConfig.suggestDriverForName(name);
-            else if (pos == 1) selectedMode = PrinterConfig.MODE_CANON_G1010_BW;
-            else if (pos == 2) selectedMode = PrinterConfig.MODE_CANON_G1010_COLOR;
-            else if (pos == 3) selectedMode = PrinterConfig.MODE_HP_PDF_DIRECT;
-            else if (pos == 4) selectedMode = PrinterConfig.MODE_HP_PDF_COLOR;
-            else if (pos == 5) selectedMode = PrinterConfig.MODE_THERMAL_80MM;
-            else if (pos == 6) selectedMode = PrinterConfig.MODE_THERMAL_58MM;
-            else if (pos == 7) selectedMode = PrinterConfig.MODE_THERMAL_TSPL;
-            else if (pos == 8) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
+            if (pos <= 0 || pos >= ALL_FORM_DRIVER_MODES.length) {
+                selectedMode = PrinterConfig.suggestDriverForName(name);
+            } else {
+                selectedMode = ALL_FORM_DRIVER_MODES[pos];
+            }
         } else {
             selectedMode = mActivePrinter.getPrintMode();
         }

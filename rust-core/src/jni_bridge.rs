@@ -7,13 +7,14 @@ use jni::JNIEnv;
 use crate::color_photo::{encode_canon_raster_bands, CanonEncodeConfig};
 use crate::fast_transport::{stream_file_raw_tcp, StreamError};
 use crate::heavy_file::inspect_heavy_file;
+use crate::universal_drivers::encode_universal_page;
 
 #[no_mangle]
 pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngine_nativeGetEngineInfo(
     env: JNIEnv,
     _class: JClass,
 ) -> jstring {
-    let info = "Rust NDK Core v3.2 (Clean UCR + 32KB Paced TCP + PackBits)";
+    let info = "Rust NDK Core v3.3 (11 Universal Drivers + Clean UCR + 32KB TCP)";
     match env.new_string(info) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
@@ -132,6 +133,49 @@ pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngi
 
     match env.new_string(out) {
         Ok(s) => s.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_sureshkumar_PrintDemo_nativecore_NativePrintEngine_nativeEncodeUniversalPage(
+    env: JNIEnv,
+    _class: JClass,
+    driver_id: jint,
+    argb_pixels: JIntArray,
+    src_w: jint,
+    src_h: jint,
+    dpi: jint,
+    is_first_page: jboolean,
+    is_last_page: jboolean,
+    dither_mode: jint,
+    brightness: jint,
+    darkness: jint,
+    contrast: jint,
+) -> jbyteArray {
+    let len = match env.get_array_length(&argb_pixels) {
+        Ok(l) if l > 0 => l as usize,
+        _ => return std::ptr::null_mut(),
+    };
+    let mut pixels = vec![0i32; len];
+    if env.get_int_array_region(&argb_pixels, 0, &mut pixels).is_err() {
+        return std::ptr::null_mut();
+    }
+    let encoded = encode_universal_page(
+        driver_id,
+        &pixels,
+        src_w.max(0) as usize,
+        src_h.max(0) as usize,
+        dpi.max(72) as usize,
+        is_first_page != 0,
+        is_last_page != 0,
+        dither_mode,
+        brightness,
+        darkness,
+        contrast,
+    );
+    match env.byte_array_from_slice(&encoded) {
+        Ok(arr) => arr.into_raw(),
         Err(_) => std::ptr::null_mut(),
     }
 }
