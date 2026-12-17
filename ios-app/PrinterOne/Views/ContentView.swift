@@ -858,8 +858,17 @@ struct ContentView: View {
             let spooled = try jobManager.copyToSpool(from: url)
             let name = url.lastPathComponent
             let ext = url.pathExtension.lowercased()
-            let isPDF = ext == "pdf"
-            let isPRN = ext == "prn"
+            // Magic-byte sniffing for misnamed files like "downloadfile.bin"
+            var isPDF = ext == "pdf"
+            var isPRN = ext == "prn"
+            if !isPDF && !isPRN, let fh = try? FileHandle(forReadingFrom: spooled) {
+                let hdr = fh.readData(ofLength: 64)
+                try? fh.close()
+                if let ascii = String(data: hdr, encoding: .isoLatin1) {
+                    if ascii.contains("%PDF-") { isPDF = true }
+                    else if ascii.contains("%-12345X") || ascii.contains("@PJL") || ascii.contains("ivec:operation") { isPRN = true }
+                }
+            }
 
             if isPDF {
                 let count = CanonG1010RasterEncoder.pdfPageCount(url: spooled)

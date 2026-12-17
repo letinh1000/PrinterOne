@@ -25,8 +25,9 @@ final class NetworkPrintClient {
         }
     }
 
-    private static let chunkSize = 16384
+    private static let chunkSize = 32768 // 32KB chunks for faster throughput on Wi-Fi & large PDFs
     private static let connectTimeoutSec: Double = 8.0 // Internet / Ngrok TCP / OpenVPN-friendly connect timeout
+    private static let maxConnectRetries = 3
     private static var jobCounter: Int = 1
 
     /// Detects active iOS VPN tunnel interfaces (utun / tun / ppp / ipsec) with an IPv4 address.
@@ -164,24 +165,38 @@ final class NetworkPrintClient {
         isCancelled: @escaping () -> Bool,
         onProgress: @escaping (Int, String) -> Void
     ) async throws {
-        do {
-            if profile.protocol == .lpr {
-                try await sendViaLPR(
-                    host: host, port: primaryPort, queueName: profile.queueName,
-                    dataURL: dataURL, dataSize: dataSize, jobName: jobName,
-                    isCancelled: isCancelled, onProgress: onProgress
-                )
-            } else {
-                try await sendViaRAW(
-                    host: host, port: primaryPort,
-                    dataURL: dataURL, dataSize: dataSize,
-                    isCancelled: isCancelled, onProgress: onProgress
-                )
+        var lastConnectError: Error?
+        for attempt in 1...maxConnectRetries {
+            if isCancelled() { throw PrintError.cancelled }
+            do {
+                if profile.protocol == .lpr {
+                    try await sendViaLPR(
+                        host: host, port: primaryPort, queueName: profile.queueName,
+                        dataURL: dataURL, dataSize: dataSize, jobName: jobName,
+                        isCancelled: isCancelled, onProgress: onProgress
+                    )
+                } else {
+                    try await sendViaRAW(
+                        host: host, port: primaryPort,
+                        dataURL: dataURL, dataSize: dataSize,
+                        isCancelled: isCancelled, onProgress: onProgress
+                    )
+                }
+                return
+            } catch PrintError.connectFailed(let errMsg) {
+                lastConnectError = PrintError.connectFailed(errMsg)
+                if attempt < maxConnectRetries {
+                    onProgress(5, "Cổng \(primaryPort) tạm bận (thử lại \(attempt + 1)/\(maxConnectRetries))...")
+                    try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000)
+                    continue
+                }
             }
-        } catch PrintError.connectFailed(let errMsg) {
+        }
+
+        if let err = lastConnectError {
             // Only auto-fallback LPR(515) <-> RAW(9100) on standard printer ports (not custom Ngrok TCP ports)
             guard primaryPort == 515 || primaryPort == 9100 else {
-                throw PrintError.connectFailed(errMsg)
+                throw err
             }
             let fallbackIsRaw = (profile.protocol == .lpr)
             let fallbackPort = fallbackIsRaw ? 9100 : 515

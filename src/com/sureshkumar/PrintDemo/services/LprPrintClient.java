@@ -28,8 +28,8 @@ public class LprPrintClient {
     private static final Charset US_ASCII = Charset.forName("US-ASCII");
     private static final int CONNECT_TIMEOUT_MS = 8000; // Internet / Ngrok TCP / OpenVPN-friendly connect timeout
     private static final int READ_TIMEOUT_MS = 120000; // 120s for slow router USB buffer flush
-    private static final int BUFFER_SIZE = 16384; // 16KB chunks for smooth router USB pacing
-    private static final int MAX_CONNECT_RETRIES = 2;
+    private static final int BUFFER_SIZE = 32768; // 32KB chunks for faster throughput on Wi-Fi & large PDFs
+    private static final int MAX_CONNECT_RETRIES = 4; // Progressive backoff when Padavan p910nd/lpd is busy flushing USB
     private static final AtomicInteger JOB_COUNTER = new AtomicInteger(1);
 
     public interface ProgressListener {
@@ -145,8 +145,9 @@ public class LprPrintClient {
             } catch (IOException ioe) {
                 lastError = ioe;
                 if (isConnectFailure(ioe) && attempt < MAX_CONNECT_RETRIES) {
-                    notifyProgress(listener, 5, "Cổng " + primaryPort + " tạm bận, thử lại lần " + (attempt + 1) + "...");
-                    sleepQuietly(1500, cancelFlag);
+                    long backoffMs = 1500L * attempt;
+                    notifyProgress(listener, 5, "Cổng " + primaryPort + " tạm bận (thử lại " + (attempt + 1) + "/" + MAX_CONNECT_RETRIES + ")...");
+                    sleepQuietly(backoffMs, cancelFlag);
                     continue;
                 }
                 break;

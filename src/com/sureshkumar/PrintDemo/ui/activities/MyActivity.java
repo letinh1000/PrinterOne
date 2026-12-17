@@ -915,12 +915,14 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 @Override
                 public void run() {
                     try {
-                        String tmpExt = isPdf ? ".pdf" : (ext.isEmpty() ? ".img" : "." + ext);
+                        String tmpExt = isPdf ? ".pdf" : (ext.isEmpty() ? ".bin" : "." + ext);
                         File f = PrintJobManager.getInstance().copyUriToSpool(
                                 MyActivity.this, uri, "preview_" + System.currentTimeMillis() + tmpExt);
                         preCopiedFile[0] = f;
-                        final int pageCount = isPdf ? CanonG1010RasterEncoder.getPdfPageCount(f) : 1;
-                        final Bitmap thumb = isPdf
+                        int sniffed = PrintJobManager.sniffFileMagicType(f);
+                        final boolean detectedPdf = isPdf || (sniffed == PrintJob.TYPE_PDF);
+                        final int pageCount = detectedPdf ? CanonG1010RasterEncoder.getPdfPageCount(f) : 1;
+                        final Bitmap thumb = detectedPdf
                                 ? CanonG1010RasterEncoder.renderPdfPagePreview(f, 0, 520, 400)
                                 : CanonG1010RasterEncoder.decodeSampledBitmap(f, 520, 400);
                         runOnUiThread(new Runnable() {
@@ -931,7 +933,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                                 } else {
                                     ivPreview.setVisibility(View.GONE);
                                 }
-                                if (isPdf && pageCount > 0) {
+                                if (detectedPdf && pageCount > 0) {
                                     tvFileInfo.setText(displayName + " (" + pageCount + " trang)");
                                     if (etToPage.getText().toString().trim().isEmpty()) {
                                         etToPage.setText(String.valueOf(pageCount));
@@ -989,7 +991,7 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                         }
 
                         if (preCopiedFile[0] != null && preCopiedFile[0].exists()) {
-                            int jobType = PrintJobManager.detectJobType(ext, mimeType, config);
+                            int jobType = PrintJobManager.detectJobType(preCopiedFile[0], ext, mimeType, config);
                             PrintJobManager.getInstance().enqueueSpoolFile(
                                     MyActivity.this, preCopiedFile[0], displayName, jobType, config, opts, null);
                             preCopiedFile[0] = null;

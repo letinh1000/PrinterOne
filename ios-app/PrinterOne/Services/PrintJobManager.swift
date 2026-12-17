@@ -212,10 +212,78 @@ final class PrintJobManager: ObservableObject {
                     }.value
                     payloadURL = tempPrn
                 } else {
+                    var effOpts = job.options
+                    let totalPdfPages = CanonG1010RasterEncoder.pdfPageCount(url: url)
+                    let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+                    if totalPdfPages > 10 || fileSize > (12 * 1024 * 1024) {
+                        effOpts.fastLowMemMode = true
+                    }
+                    let startP = max(1, effOpts.fromPage)
+                    let endP = totalPdfPages > 0 ? min(totalPdfPages, effOpts.toPage) : totalPdfPages
+                    let spanPages = (endP >= startP) ? (endP - startP + 1) : totalPdfPages
+
+                    if spanPages > 6 && effOpts.pageFilter == .all && !effOpts.reverseOrder {
+                        let batchSize = 4
+                        let copies = max(1, effOpts.copies)
+                        var batches: [(Int, Int, Int)] = []
+                        for c in 1...copies {
+                            var p = startP
+                            while p <= endP {
+                                batches.append((p, min(endP, p + batchSize - 1), c))
+                                p += batchSize
+                            }
+                        }
+                        let totalBatches = batches.count
+                        for (bIdx, range) in batches.enumerated() {
+                            if job.isCancelled { throw NetworkPrintClient.PrintError.cancelled }
+                            let batchPrn = spoolDirectory.appendingPathComponent("batch_\(job.id)_\(bIdx).prn")
+                            defer { try? FileManager.default.removeItem(at: batchPrn) }
+                            var bOpts = effOpts
+                            bOpts.copies = 1
+                            bOpts.fromPage = range.0
+                            bOpts.toPage = range.1
+                            let label = "trang \(range.0)-\(range.1)/\(endP)" + (copies > 1 ? " (Bản \(range.2)/\(copies))" : "")
+                            job.status = .encoding
+                            job.statusMessage = "Đang xử lý cuốn chiếu \(label) (150 DPI)..."
+                            objectWillChange.send()
+
+                            try await Task.detached(priority: .userInitiated) {
+                                try CanonG1010RasterEncoder.encodePDF(
+                                    pdfURL: url, outPrnURL: batchPrn, colorMode: isColor,
+                                    options: bOpts, jobName: "\(job.title)_p\(range.0)-\(range.1)",
+                                    isCancelled: { job.isCancelled },
+                                    onProgress: { _, _ in }
+                                )
+                            }.value
+
+                            job.status = .sending
+                            try await NetworkPrintClient.sendFile(
+                                profile: job.profile,
+                                dataURL: batchPrn,
+                                jobName: "\(job.title)_p\(range.0)-\(range.1)",
+                                isCancelled: { job.isCancelled },
+                                onProgress: { pct, _ in
+                                    Task { @MainActor in
+                                        let overall = ((bIdx * 100) + pct) / max(1, totalBatches)
+                                        job.progress = max(5, min(99, overall))
+                                        job.statusMessage = "In cuốn chiếu \(label) (\(pct)%)"
+                                        self.objectWillChange.send()
+                                    }
+                                }
+                            )
+                        }
+                        job.status = .completed
+                        job.progress = 100
+                        job.statusMessage = "Đã in xong '\(job.title)' (\(spanPages) trang • \(job.profile.ip))"
+                        objectWillChange.send()
+                        return
+                    }
+
+                    let finalOpts = effOpts
                     try await Task.detached(priority: .userInitiated) {
                         try CanonG1010RasterEncoder.encodePDF(
                             pdfURL: url, outPrnURL: tempPrn, colorMode: isColor,
-                            options: job.options, jobName: job.title,
+                            options: finalOpts, jobName: job.title,
                             isCancelled: { job.isCancelled },
                             onProgress: { pct, msg in
                                 Task { @MainActor in
