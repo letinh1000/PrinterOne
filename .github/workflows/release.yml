@@ -84,9 +84,12 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           BUILD_TOOLS_DIR=$(ls -d "${SDK_ROOT}"/build-tools/* | sort -V | tail -n 1)
           PLATFORM_JAR=$(ls "${SDK_ROOT}"/platforms/android-*/android.jar | sort -V | tail -n 1)
-          KOTLINC_BIN=$(command -v kotlinc)
+          KOTLINC_BIN=$(readlink -f "$(command -v kotlinc)")
           KOTLIN_HOME=$(dirname "$(dirname "${KOTLINC_BIN}")")
           KOTLIN_STDLIB="${KOTLIN_HOME}/lib/kotlin-stdlib.jar"
+          if [[ ! -f "${KOTLIN_STDLIB}" ]]; then
+            KOTLIN_STDLIB=$(find /usr /opt /tmp/kotlinc-dist -name 'kotlin-stdlib.jar' 2>/dev/null | head -n 1)
+          fi
           echo "Using build-tools: ${BUILD_TOOLS_DIR}"
           echo "Using platform: ${PLATFORM_JAR}"
           echo "Using kotlinc: ${KOTLINC_BIN} (stdlib: ${KOTLIN_STDLIB})"
