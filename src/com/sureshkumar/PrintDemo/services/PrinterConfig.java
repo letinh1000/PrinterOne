@@ -15,7 +15,8 @@ public class PrinterConfig {
 
     public static final String MODE_CANON_G1010_BW = "CANON_G1010_BW";
     public static final String MODE_CANON_G1010_COLOR = "CANON_G1010_COLOR";
-    public static final String MODE_HP_PDF_DIRECT = "HP_PDF_DIRECT";
+    public static final String MODE_HP_PDF_DIRECT = "HP_PDF_DIRECT";       // HP / Laser Mono (e.g. M402dw)
+    public static final String MODE_HP_PDF_COLOR = "HP_PDF_COLOR";         // HP / Brother / Epson Color IP (PDF/PJL)
     public static final String MODE_RAW_PASSTHROUGH = "RAW_PASSTHROUGH";
 
     public static final String DEFAULT_ROUTER_IP = "192.168.11.10";
@@ -287,11 +288,56 @@ public class PrinterConfig {
     }
 
     public boolean isHpPdfDirect() {
-        return MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode);
+        return MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode)
+                || MODE_HP_PDF_COLOR.equalsIgnoreCase(printMode);
     }
 
     public boolean isRawPassthrough() {
         return MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode);
+    }
+
+    /**
+     * Returns true if this printer's driver/model supports Color printing (e.g. Canon G-series, Color IP PDF).
+     * Monochrome laser printers like HP LaserJet Pro M402dw return false.
+     */
+    public boolean supportsColor() {
+        if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode)) return false;
+        if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode)) return false;
+        return true; // Canon G1010 (BW/Color) & IP Color PDF printers support color
+    }
+
+    /**
+     * Smart driver auto-detection based on printer name / model string.
+     */
+    public static String suggestDriverForName(String printerName) {
+        if (printerName == null || printerName.trim().isEmpty()) return MODE_CANON_G1010_BW;
+        String lower = printerName.toLowerCase();
+        // Canon PIXMA G-series / Inkjet / Padavan router
+        if (lower.contains("canon") || lower.contains("g1010") || lower.contains("g2010")
+                || lower.contains("g3010") || lower.contains("pixma")) {
+            return MODE_CANON_G1010_BW;
+        }
+        // Color IP printers (Color LaserJet, OfficeJet, DeskJet, Smart Tank, Epson EcoTank, Brother Color)
+        if (lower.contains("color") || lower.contains("officejet") || lower.contains("deskjet")
+                || lower.contains("envy") || lower.contains("smart tank") || lower.contains("ecotank")
+                || lower.contains("epson")) {
+            return MODE_HP_PDF_COLOR;
+        }
+        // Monochrome Laser printers (HP M402dw, M404, M426, M102, M12, Brother HL/DCP mono, LaserJet)
+        if (lower.contains("hp") || lower.contains("m402") || lower.contains("m404") || lower.contains("m426")
+                || lower.contains("m428") || lower.contains("m102") || lower.contains("m12") || lower.contains("laser")
+                || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh")) {
+            return MODE_HP_PDF_DIRECT;
+        }
+        return MODE_CANON_G1010_BW;
+    }
+
+    public static String getDriverDisplayName(String mode) {
+        if (MODE_HP_PDF_DIRECT.equalsIgnoreCase(mode)) return "HP / Laser Đơn sắc (M402dw - PDF/PJL)";
+        if (MODE_HP_PDF_COLOR.equalsIgnoreCase(mode)) return "HP / Epson / Brother Màu (PDF/PJL)";
+        if (MODE_CANON_G1010_COLOR.equalsIgnoreCase(mode)) return "Canon PIXMA G-series (Màu mặc định)";
+        if (MODE_RAW_PASSTHROUGH.equalsIgnoreCase(mode)) return "Raw Pass-through (.prn / .pcl)";
+        return "Canon PIXMA G-series (Đen trắng / Màu)";
     }
 
     public void save(Context context) {

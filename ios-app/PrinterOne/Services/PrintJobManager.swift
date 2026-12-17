@@ -188,7 +188,7 @@ final class PrintJobManager: ObservableObject {
 
             let payloadURL: URL
             let isColor = job.profile.colorMode == .color
-            let isHpDirect = job.profile.colorMode == .hpPdfDirect
+            let isHpDirect = job.profile.colorMode.isHpPdfDirect
 
             switch job.type {
             case .rawPRN(let url):

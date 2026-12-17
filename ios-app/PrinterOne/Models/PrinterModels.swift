@@ -12,15 +12,42 @@ enum PrintColorMode: String, Codable, CaseIterable, Identifiable {
     case bw = "CANON_G1010_BW"
     case color = "CANON_G1010_COLOR"
     case hpPdfDirect = "HP_PDF_DIRECT"
+    case hpPdfColor = "HP_PDF_COLOR"
     case rawPassthrough = "RAW_PASSTHROUGH"
     var id: String { rawValue }
+    var isHpPdfDirect: Bool { self == .hpPdfDirect || self == .hpPdfColor }
+    var supportsColor: Bool {
+        switch self {
+        case .hpPdfDirect, .rawPassthrough: return false
+        case .bw, .color, .hpPdfColor: return true
+        }
+    }
     var displayName: String {
         switch self {
-        case .bw: return "Canon Đen trắng (Tốc độ cao)"
-        case .color: return "Canon In màu (CMYK)"
-        case .hpPdfDirect: return "HP LaserJet / IP (M402dw - PDF/PJL)"
-        case .rawPassthrough: return "Raw Pass-through (.prn)"
+        case .bw: return "Canon PIXMA G-series (Đen trắng / Màu)"
+        case .color: return "Canon PIXMA G-series (Màu mặc định)"
+        case .hpPdfDirect: return "HP / Laser Đơn sắc (M402dw - PDF/PJL)"
+        case .hpPdfColor: return "HP / Epson / Brother Màu (PDF/PJL)"
+        case .rawPassthrough: return "Raw Pass-through (.prn / .pcl)"
         }
+    }
+    static func suggestDriver(for name: String) -> PrintColorMode {
+        let lower = name.lowercased()
+        if lower.contains("canon") || lower.contains("g1010") || lower.contains("g2010")
+            || lower.contains("g3010") || lower.contains("pixma") {
+            return .bw
+        }
+        if lower.contains("color") || lower.contains("officejet") || lower.contains("deskjet")
+            || lower.contains("envy") || lower.contains("smart tank") || lower.contains("ecotank")
+            || lower.contains("epson") {
+            return .hpPdfColor
+        }
+        if lower.contains("hp") || lower.contains("m402") || lower.contains("m404")
+            || lower.contains("m426") || lower.contains("m428") || lower.contains("laser")
+            || lower.contains("brother") || lower.contains("kyocera") || lower.contains("ricoh") {
+            return .hpPdfDirect
+        }
+        return .bw
     }
 }
 
@@ -73,9 +100,9 @@ enum ScaleMode: Int, Codable, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var displayName: String {
         switch self {
-        case .fitMargin: return "Vừa khổ giấy - Có lề (Không cắt ảnh)"
-        case .fitPaper: return "Vừa khổ giấy - Sát mép (Không cắt ảnh)"
-        case .cropFill: return "Phóng đầy trang (Cắt viền tràn lề)"
+        case .fitMargin: return "Vừa khổ giấy (Không cắt ảnh, đúng tỉ lệ)"
+        case .fitPaper: return "Sát mép tràn viền (Phủ kín 100% khổ giấy)"
+        case .cropFill: return "Khít tràn viền không cắt (Đầy 100% khổ giấy)"
         }
     }
 }
@@ -248,9 +275,13 @@ struct PrinterProfile: Identifiable, Codable, Equatable {
     }
 
     var subtitle: String {
-        let driverTag = (colorMode == .hpPdfDirect)
-            ? "HP PDF/PJL"
-            : ((`protocol` == .lpr) ? "LPR (\(queueName))" : "RAW TCP/IP")
+        let driverTag: String
+        switch colorMode {
+        case .hpPdfDirect: driverTag = "HP Laser Đen trắng"
+        case .hpPdfColor: driverTag = "IP Màu PDF/PJL"
+        case .rawPassthrough: driverTag = "Raw (.prn)"
+        default: driverTag = (`protocol` == .lpr) ? "Canon LPR (\(queueName))" : "Canon RAW"
+        }
         let base = "\(ip):\(port) • \(driverTag)"
         if hasNgrokEndpoint && hasOpenVpnEndpoint {
             return "\(base) • Ngrok: \(resolvedNgrokHost):\(resolvedNgrokPort) • VPN: \(resolvedRemoteHost)"

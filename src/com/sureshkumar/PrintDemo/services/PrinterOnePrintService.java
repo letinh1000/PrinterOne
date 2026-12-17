@@ -293,7 +293,11 @@ public class PrinterOnePrintService extends PrintService {
                 .setDescription(profile.getSubtitle());
 
         if (includeCaps) {
-            int defaultColor = PrinterConfig.MODE_CANON_G1010_COLOR.equals(profile.getPrintMode())
+            boolean supportsColor = profile.supportsColor();
+            int supportedColors = supportsColor
+                    ? (PrintAttributes.COLOR_MODE_MONOCHROME | PrintAttributes.COLOR_MODE_COLOR)
+                    : PrintAttributes.COLOR_MODE_MONOCHROME;
+            int defaultColor = (supportsColor && PrinterConfig.MODE_CANON_G1010_COLOR.equals(profile.getPrintMode()))
                     ? PrintAttributes.COLOR_MODE_COLOR
                     : PrintAttributes.COLOR_MODE_MONOCHROME;
 
@@ -304,12 +308,9 @@ public class PrinterOnePrintService extends PrintService {
                     .addMediaSize(PrintAttributes.MediaSize.NA_LEGAL, false)
                     .addMediaSize(PrintAttributes.MediaSize.NA_INDEX_4X6, false)
                     .addMediaSize(PrintAttributes.MediaSize.ISO_B5, false)
-                    .addResolution(new PrintAttributes.Resolution("600dpi", "600 DPI (Canon G1010)", 600, 600), true)
+                    .addResolution(new PrintAttributes.Resolution("600dpi", "600 DPI", 600, 600), true)
                     .addResolution(new PrintAttributes.Resolution("300dpi", "300 DPI (Nhanh)", 300, 300), false)
-                    .setColorModes(
-                            PrintAttributes.COLOR_MODE_MONOCHROME | PrintAttributes.COLOR_MODE_COLOR,
-                            defaultColor
-                    )
+                    .setColorModes(supportedColors, defaultColor)
                     .setMinMargins(PrintAttributes.Margins.NO_MARGINS);
 
             if (Build.VERSION.SDK_INT >= 23) {

@@ -96,7 +96,12 @@ public class PrinterProfile {
     }
 
     public boolean isHpPrinter() {
-        return PrinterConfig.MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode);
+        return PrinterConfig.MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode)
+                || PrinterConfig.MODE_HP_PDF_COLOR.equalsIgnoreCase(printMode);
+    }
+
+    public boolean supportsColor() {
+        return toPrinterConfig().supportsColor();
     }
 
     public String getProtocol() { return protocol; }
@@ -143,7 +148,11 @@ public class PrinterProfile {
     }
 
     public String getSubtitle() {
-        String driverTag = isHpPrinter() ? "HP PDF/PJL" : (isLpr() ? ("LPR (" + queueName + ")") : "RAW TCP/IP");
+        String driverTag;
+        if (PrinterConfig.MODE_HP_PDF_DIRECT.equalsIgnoreCase(printMode)) driverTag = "HP Laser Đen trắng";
+        else if (PrinterConfig.MODE_HP_PDF_COLOR.equalsIgnoreCase(printMode)) driverTag = "IP Màu PDF/PJL";
+        else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equalsIgnoreCase(printMode)) driverTag = "Raw (.prn)";
+        else driverTag = isLpr() ? ("Canon LPR (" + queueName + ")") : "Canon RAW";
         String base = ip + ":" + port + " • " + driverTag;
         PrinterConfig cfg = toPrinterConfig();
         if (cfg.hasNgrokEndpoint() && cfg.hasOpenVpnEndpoint()) {

@@ -391,7 +391,14 @@ struct ContentView: View {
     private var manualPrinterFormCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Thêm / Cấu hình máy in IP thủ công").font(.subheadline.bold())
-            TextField("Tên máy in (VD: Canon G1010 / HP M402dw)", text: $formName).textFieldStyle(.roundedBorder)
+            TextField("Tên máy in (VD: Canon G1010 / HP M402dw)", text: $formName)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: formName) { newName in
+                    let suggested = PrintColorMode.suggestDriver(for: newName)
+                    if !newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        formColorMode = suggested
+                    }
+                }
 
             HStack {
                 Text("Kiểu máy in:")

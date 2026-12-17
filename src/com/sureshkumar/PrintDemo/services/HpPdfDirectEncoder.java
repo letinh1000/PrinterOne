@@ -187,7 +187,7 @@ public class HpPdfDirectEncoder {
                 Canvas canvas = page.getCanvas();
                 canvas.drawColor(Color.WHITE);
 
-                int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? 18 : 0;
+                int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? 10 : 0;
                 int availW = A4_PT_W - margin * 2;
                 int availH = A4_PT_H - margin * 2;
                 int gap = Math.max(10, margin);
@@ -245,7 +245,7 @@ public class HpPdfDirectEncoder {
 
     private static void drawBitmapOnPdfCanvas(Canvas canvas, Bitmap src, int pageW, int pageH, PrintOptions opts) {
         canvas.drawColor(Color.WHITE);
-        int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? 18 : 0;
+        int margin = (opts.scaleMode == PrintOptions.SCALE_FIT_MARGIN) ? 10 : 0;
         Rect rect = new Rect(margin, margin, pageW - margin, pageH - margin);
         boolean rotate;
         if (opts.orientation == PrintOptions.ORIENTATION_LANDSCAPE) rotate = true;
@@ -257,26 +257,34 @@ public class HpPdfDirectEncoder {
     private static void drawBitmapInCell(Canvas canvas, Bitmap src, Rect target, boolean rotate, int scaleMode) {
         int srcW = src.getWidth();
         int srcH = src.getHeight();
-        boolean cropFill = (scaleMode == PrintOptions.SCALE_CROP_FILL);
+        boolean borderlessFill = (scaleMode == PrintOptions.SCALE_FIT_NO_MARGIN);
+        boolean stretchFull = (scaleMode == PrintOptions.SCALE_CROP_FILL);
         Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         canvas.save();
         canvas.clipRect(target);
         if (rotate) {
-            float scale = cropFill
-                    ? Math.max((float) target.width() / srcH, (float) target.height() / srcW)
-                    : Math.min((float) target.width() / srcH, (float) target.height() / srcW);
-            float dstW = srcH * scale;
-            float dstH = srcW * scale;
-            float left = target.left + (target.width() - dstW) / 2f;
-            float top = target.top + (target.height() - dstH) / 2f;
             Matrix m = new Matrix();
             m.postRotate(90f);
             m.postTranslate(srcH, 0f);
-            m.postScale(scale, scale);
-            m.postTranslate(left, top);
+            if (stretchFull) {
+                m.postScale((float) target.width() / srcH, (float) target.height() / srcW);
+                m.postTranslate(target.left, target.top);
+            } else {
+                float scale = borderlessFill
+                        ? Math.max((float) target.width() / srcH, (float) target.height() / srcW)
+                        : Math.min((float) target.width() / srcH, (float) target.height() / srcW);
+                float dstW = srcH * scale;
+                float dstH = srcW * scale;
+                float left = target.left + (target.width() - dstW) / 2f;
+                float top = target.top + (target.height() - dstH) / 2f;
+                m.postScale(scale, scale);
+                m.postTranslate(left, top);
+            }
             canvas.drawBitmap(src, m, paint);
+        } else if (stretchFull) {
+            canvas.drawBitmap(src, null, target, paint);
         } else {
-            float scale = cropFill
+            float scale = borderlessFill
                     ? Math.max((float) target.width() / srcW, (float) target.height() / srcH)
                     : Math.min((float) target.width() / srcW, (float) target.height() / srcH);
             int dstW = Math.round(srcW * scale);

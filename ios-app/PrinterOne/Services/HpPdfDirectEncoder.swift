@@ -85,11 +85,12 @@ final class HpPdfDirectEncoder {
                 UIColor.white.setFill()
                 ctx.fill(pageBounds)
 
-                let margin: CGFloat = (options.scaleMode == .fitMargin) ? 18 : 0
+                let margin: CGFloat = (options.scaleMode == .fitMargin) ? 10 : 0
                 let availW = a4Size.width - margin * 2
                 let availH = a4Size.height - margin * 2
                 let gap = max(10, margin)
-                let cropFill = (options.scaleMode == .cropFill)
+                let borderlessFill = (options.scaleMode == .fitPaper)
+                let stretchFull = (options.scaleMode == .cropFill)
 
                 let startImg = p * perPage
                 let endImg = min(images.count, startImg + perPage)
@@ -109,17 +110,22 @@ final class HpPdfDirectEncoder {
                         cell = CGRect(x: margin + col * (cw + gap), y: margin + row * (ch + gap), width: cw, height: ch)
                     }
 
-                    let scale = cropFill
-                        ? max(cell.width / max(1, img.size.width), cell.height / max(1, img.size.height))
-                        : min(cell.width / max(1, img.size.width), cell.height / max(1, img.size.height))
-                    let dw = img.size.width * scale
-                    let dh = img.size.height * scale
-                    let drawRect = CGRect(
-                        x: cell.minX + (cell.width - dw) / 2,
-                        y: cell.minY + (cell.height - dh) / 2,
-                        width: dw,
-                        height: dh
-                    )
+                    let drawRect: CGRect
+                    if stretchFull {
+                        drawRect = cell
+                    } else {
+                        let scale = borderlessFill
+                            ? max(cell.width / max(1, img.size.width), cell.height / max(1, img.size.height))
+                            : min(cell.width / max(1, img.size.width), cell.height / max(1, img.size.height))
+                        let dw = img.size.width * scale
+                        let dh = img.size.height * scale
+                        drawRect = CGRect(
+                            x: cell.minX + (cell.width - dw) / 2,
+                            y: cell.minY + (cell.height - dh) / 2,
+                            width: dw,
+                            height: dh
+                        )
+                    }
                     ctx.cgContext.saveGState()
                     ctx.cgContext.clip(to: cell)
                     img.draw(in: drawRect)

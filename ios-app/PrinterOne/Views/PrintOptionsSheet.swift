@@ -8,10 +8,14 @@ struct PrintOptionsSheet: View {
     let request: PendingPrintRequest
 
     @State private var selectedPrinterId: String = ""
-    @State private var colorMode: PrintColorMode = .bw
+    @State private var printInColor: Bool = false
     @State private var options = PrintOptions()
     @State private var fromPageText = "1"
     @State private var toPageText = ""
+
+    private var selectedPrinter: PrinterProfile {
+        printerStore.printers.first(where: { $0.id == selectedPrinterId }) ?? printerStore.activePrinter
+    }
 
     var body: some View {
         NavigationView {
@@ -41,9 +45,10 @@ struct PrintOptionsSheet: View {
                         }
                     }
 
-                    Picker("Màu", selection: $colorMode) {
-                        ForEach(PrintColorMode.allCases) { m in
-                            Text(m.displayName).tag(m)
+                    if !request.isPRN && selectedPrinter.colorMode.supportsColor {
+                        Picker("Chế độ màu", selection: $printInColor) {
+                            Text("Đen trắng (Tốc độ cao)").tag(false)
+                            Text("In màu (Color)").tag(true)
                         }
                     }
 
@@ -129,18 +134,29 @@ struct PrintOptionsSheet: View {
             }
             .onAppear {
                 selectedPrinterId = printerStore.activePrinter.id
-                colorMode = request.isPRN ? .rawPassthrough : printerStore.activePrinter.colorMode
+                printInColor = (printerStore.activePrinter.colorMode == .color || printerStore.activePrinter.colorMode == .hpPdfColor)
                 options.copies = printerStore.activePrinter.copies
                 if request.isPDF {
                     toPageText = "\(request.pageCount)"
                 }
             }
+            .onChange(of: selectedPrinterId) { _ in
+                printInColor = (selectedPrinter.colorMode == .color || selectedPrinter.colorMode == .hpPdfColor)
+            }
         }
     }
 
     private func enqueueAndDismiss() {
-        var chosen = printerStore.printers.first(where: { $0.id == selectedPrinterId }) ?? printerStore.activePrinter
-        chosen.colorMode = colorMode
+        var chosen = selectedPrinter
+        if request.isPRN {
+            chosen.colorMode = .rawPassthrough
+        } else if chosen.colorMode.supportsColor {
+            if chosen.colorMode.isHpPdfDirect {
+                chosen.colorMode = printInColor ? .hpPdfColor : .hpPdfDirect
+            } else {
+                chosen.colorMode = printInColor ? .color : .bw
+            }
+        }
 
         var opts = options
         if request.isPDF {

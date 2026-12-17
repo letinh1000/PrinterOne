@@ -207,10 +207,12 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         mSpFormPrintMode = (Spinner) findViewById(R.id.spFormPrintMode);
         mSpFormPrintMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[]{
-                        "Canon G1010 - Đen trắng (Tốc độ cao)",
-                        "Canon G1010 - In màu (CMYK)",
-                        "HP LaserJet / IP Printer (M402dw - PDF/PJL)",
-                        "Raw Pass-through (File .prn / dữ liệu thô)"
+                        "Tự động nhận diện theo tên máy in (Auto)",
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_CANON_G1010_BW),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_CANON_G1010_COLOR),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_DIRECT),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_HP_PDF_COLOR),
+                        PrinterConfig.getDriverDisplayName(PrinterConfig.MODE_RAW_PASSTHROUGH)
                 }));
         mEtRouterIp = (EditText) findViewById(R.id.etRouterIp);
         mEtVpnIp = (EditText) findViewById(R.id.etVpnIp);
@@ -276,13 +278,15 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
 
         String mode = mActivePrinter.getPrintMode();
         if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mode)) {
-            mSpFormPrintMode.setSelection(1);
-        } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mode)) {
             mSpFormPrintMode.setSelection(2);
-        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+        } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mode)) {
             mSpFormPrintMode.setSelection(3);
+        } else if (PrinterConfig.MODE_HP_PDF_COLOR.equals(mode)) {
+            mSpFormPrintMode.setSelection(4);
+        } else if (PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mode)) {
+            mSpFormPrintMode.setSelection(5);
         } else {
-            mSpFormPrintMode.setSelection(0);
+            mSpFormPrintMode.setSelection(1);
         }
 
         renderSavedPrintersList();
@@ -798,27 +802,41 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         rowCopiesPaper.addView(colPaper);
         root.addView(rowCopiesPaper);
 
-        // Row: Color Mode | Orientation
+        // Row: Color Mode (only shown when selected printer supports Color!) | Orientation
         LinearLayout rowColorOrient = new LinearLayout(this);
         rowColorOrient.setOrientation(LinearLayout.HORIZONTAL);
 
-        LinearLayout colColor = new LinearLayout(this);
+        final LinearLayout colColor = new LinearLayout(this);
         colColor.setOrientation(LinearLayout.VERTICAL);
         colColor.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
-        colColor.addView(makeSectionLabel("Màu:"));
+        colColor.addView(makeSectionLabel("Chế độ màu:"));
         final Spinner spMode = new Spinner(this);
         spMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Canon Đen trắng", "Canon Màu (CMYK)", "HP LaserJet (PDF/PJL)", "Raw (.prn)"}));
-        if (isPrn || PrinterConfig.MODE_RAW_PASSTHROUGH.equals(mActivePrinter.getPrintMode())) {
-            spMode.setSelection(3);
-        } else if (PrinterConfig.MODE_HP_PDF_DIRECT.equals(mActivePrinter.getPrintMode())) {
-            spMode.setSelection(2);
-        } else if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode())) {
+                new String[]{"Đen trắng (Tốc độ cao)", "In màu (Color)"}));
+        if (PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode())
+                || PrinterConfig.MODE_HP_PDF_COLOR.equals(mActivePrinter.getPrintMode())) {
             spMode.setSelection(1);
         } else {
             spMode.setSelection(0);
         }
         colColor.addView(spMode);
+        colColor.setVisibility((!isPrn && mActivePrinter.supportsColor()) ? View.VISIBLE : View.GONE);
+
+        spPrinter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                PrinterProfile sel = allPrinters.get(Math.max(0, Math.min(allPrinters.size() - 1, position)));
+                boolean showColor = !isPrn && sel.supportsColor();
+                colColor.setVisibility(showColor ? View.VISIBLE : View.GONE);
+                if (showColor) {
+                    boolean defColor = PrinterConfig.MODE_CANON_G1010_COLOR.equals(sel.getPrintMode())
+                            || PrinterConfig.MODE_HP_PDF_COLOR.equals(sel.getPrintMode());
+                    spMode.setSelection(defColor ? 1 : 0);
+                }
+            }
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
 
         LinearLayout colOrient = new LinearLayout(this);
         colOrient.setOrientation(LinearLayout.VERTICAL);
@@ -973,11 +991,16 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                     public void onClick(DialogInterface dialog, int which) {
                         PrinterProfile chosen = allPrinters.get(Math.max(0, spPrinter.getSelectedItemPosition()));
                         PrinterConfig config = chosen.toPrinterConfig();
-                        int modePos = spMode.getSelectedItemPosition();
-                        if (modePos == 1) config.setPrintMode(PrinterConfig.MODE_CANON_G1010_COLOR);
-                        else if (modePos == 2) config.setPrintMode(PrinterConfig.MODE_HP_PDF_DIRECT);
-                        else if (modePos == 3) config.setPrintMode(PrinterConfig.MODE_RAW_PASSTHROUGH);
-                        else config.setPrintMode(PrinterConfig.MODE_CANON_G1010_BW);
+                        if (isPrn) {
+                            config.setPrintMode(PrinterConfig.MODE_RAW_PASSTHROUGH);
+                        } else if (chosen.supportsColor()) {
+                            boolean wantColor = (spMode.getSelectedItemPosition() == 1);
+                            if (chosen.isHpPrinter()) {
+                                config.setPrintMode(wantColor ? PrinterConfig.MODE_HP_PDF_COLOR : PrinterConfig.MODE_HP_PDF_DIRECT);
+                            } else {
+                                config.setPrintMode(wantColor ? PrinterConfig.MODE_CANON_G1010_COLOR : PrinterConfig.MODE_CANON_G1010_BW);
+                            }
+                        }
 
                         PrintOptions opts = new PrintOptions();
                         opts.copies = parsePositiveInt(etCopies.getText().toString(), 1, 20);
@@ -1042,12 +1065,17 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                 new String[]{"1 ảnh / trang A4", "2 ảnh / trang A4", "4 ảnh / trang A4"}));
         root.addView(spLayout);
 
-        root.addView(makeSectionLabel("Chế độ màu:"));
+        final boolean multiSupportsColor = mActivePrinter.supportsColor();
         final Spinner spMode = new Spinner(this);
-        spMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Đen trắng (Tốc độ cao)", "In màu (CMYK)"}));
-        spMode.setSelection(PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode()) ? 1 : 0);
-        root.addView(spMode);
+        if (multiSupportsColor) {
+            root.addView(makeSectionLabel("Chế độ màu:"));
+            spMode.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+                    new String[]{"Đen trắng (Tốc độ cao)", "In màu (Color)"}));
+            boolean defColor = PrinterConfig.MODE_CANON_G1010_COLOR.equals(mActivePrinter.getPrintMode())
+                    || PrinterConfig.MODE_HP_PDF_COLOR.equals(mActivePrinter.getPrintMode());
+            spMode.setSelection(defColor ? 1 : 0);
+            root.addView(spMode);
+        }
 
         root.addView(makeSectionLabel("Tỉ lệ ảnh trong khổ giấy:"));
         final Spinner spMultiScale = new Spinner(this);
@@ -1076,9 +1104,14 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         PrinterConfig config = mActivePrinter.toPrinterConfig();
-                        config.setPrintMode(spMode.getSelectedItemPosition() == 1
-                                ? PrinterConfig.MODE_CANON_G1010_COLOR
-                                : PrinterConfig.MODE_CANON_G1010_BW);
+                        if (multiSupportsColor) {
+                            boolean wantColor = (spMode.getSelectedItemPosition() == 1);
+                            if (mActivePrinter.isHpPrinter()) {
+                                config.setPrintMode(wantColor ? PrinterConfig.MODE_HP_PDF_COLOR : PrinterConfig.MODE_HP_PDF_DIRECT);
+                            } else {
+                                config.setPrintMode(wantColor ? PrinterConfig.MODE_CANON_G1010_COLOR : PrinterConfig.MODE_CANON_G1010_BW);
+                            }
+                        }
                         PrintOptions opts = new PrintOptions();
                         opts.copies = mActivePrinter.getCopies();
                         int lay = spLayout.getSelectedItemPosition();
@@ -1289,12 +1322,15 @@ public class MyActivity extends Activity implements Observer, PrintCompleteServi
         String queue = mEtQueueName.getText().toString().trim();
         if (queue.isEmpty()) queue = PrinterConfig.DEFAULT_LPR_QUEUE;
 
-        String selectedMode = PrinterConfig.MODE_CANON_G1010_BW;
+        String selectedMode = PrinterConfig.suggestDriverForName(name);
         if (mSpFormPrintMode != null) {
             int pos = mSpFormPrintMode.getSelectedItemPosition();
-            if (pos == 1) selectedMode = PrinterConfig.MODE_CANON_G1010_COLOR;
-            else if (pos == 2) selectedMode = PrinterConfig.MODE_HP_PDF_DIRECT;
-            else if (pos == 3) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
+            if (pos == 0) selectedMode = PrinterConfig.suggestDriverForName(name);
+            else if (pos == 1) selectedMode = PrinterConfig.MODE_CANON_G1010_BW;
+            else if (pos == 2) selectedMode = PrinterConfig.MODE_CANON_G1010_COLOR;
+            else if (pos == 3) selectedMode = PrinterConfig.MODE_HP_PDF_DIRECT;
+            else if (pos == 4) selectedMode = PrinterConfig.MODE_HP_PDF_COLOR;
+            else if (pos == 5) selectedMode = PrinterConfig.MODE_RAW_PASSTHROUGH;
         } else {
             selectedMode = mActivePrinter.getPrintMode();
         }

@@ -163,25 +163,37 @@ final class CanonG1010RasterEncoder {
                     ctx.setFillColor(UIColor.white.cgColor)
                     ctx.fill(CGRect(x: 0, y: 0, width: renderW, height: renderH))
 
-                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 50) : 0
+                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 80) : 0
                     let availW = CGFloat(renderW) - margin * 2
                     let availH = CGFloat(renderH) - margin * 2
-                    let cropFill = (options.scaleMode == .cropFill)
+                    let borderlessFill = (options.scaleMode == .fitPaper)
+                    let stretchFull = (options.scaleMode == .cropFill)
 
                     ctx.saveGState()
                     ctx.clip(to: CGRect(x: margin, y: margin, width: availW, height: availH))
                     if shouldRotate {
-                        let scale = cropFill ? max(availW / srcH, availH / srcW) : min(availW / srcH, availH / srcW)
-                        let dstW = srcH * scale
-                        let dstH = srcW * scale
-                        let dx = margin + (availW - dstW) / 2
-                        let dy = margin + (availH - dstH) / 2
-                        ctx.translateBy(x: dx + dstW, y: dy)
-                        ctx.rotate(by: .pi / 2)
-                        ctx.scaleBy(x: scale, y: scale)
+                        if stretchFull {
+                            ctx.translateBy(x: margin + availW, y: margin)
+                            ctx.rotate(by: .pi / 2)
+                            ctx.scaleBy(x: availH / srcW, y: availW / srcH)
+                            ctx.translateBy(x: -mediaBox.minX, y: -mediaBox.minY)
+                        } else {
+                            let scale = borderlessFill ? max(availW / srcH, availH / srcW) : min(availW / srcH, availH / srcW)
+                            let dstW = srcH * scale
+                            let dstH = srcW * scale
+                            let dx = margin + (availW - dstW) / 2
+                            let dy = margin + (availH - dstH) / 2
+                            ctx.translateBy(x: dx + dstW, y: dy)
+                            ctx.rotate(by: .pi / 2)
+                            ctx.scaleBy(x: scale, y: scale)
+                            ctx.translateBy(x: -mediaBox.minX, y: -mediaBox.minY)
+                        }
+                    } else if stretchFull {
+                        ctx.translateBy(x: margin, y: margin)
+                        ctx.scaleBy(x: availW / srcW, y: availH / srcH)
                         ctx.translateBy(x: -mediaBox.minX, y: -mediaBox.minY)
                     } else {
-                        let scale = cropFill ? max(availW / srcW, availH / srcH) : min(availW / srcW, availH / srcH)
+                        let scale = borderlessFill ? max(availW / srcW, availH / srcH) : min(availW / srcW, availH / srcH)
                         let dstW = srcW * scale
                         let dstH = srcH * scale
                         let dx = margin + (availW - dstW) / 2
@@ -274,10 +286,11 @@ final class CanonG1010RasterEncoder {
                     UIColor.white.setFill()
                     UIRectFill(CGRect(x: 0, y: 0, width: renderW, height: renderH))
 
-                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 40) : 0
+                    let margin = options.scaleMode == .fitMargin ? CGFloat(renderW / 80) : 0
                     let availW = CGFloat(renderW) - margin * 2
                     let availH = CGFloat(renderH) - margin * 2
-                    let cropFill = (options.scaleMode == .cropFill)
+                    let borderlessFill = (options.scaleMode == .fitPaper)
+                    let stretchFull = (options.scaleMode == .cropFill)
                     let startImg = p * perPage
                     let endImg = min(images.count, startImg + perPage)
 
@@ -306,17 +319,22 @@ final class CanonG1010RasterEncoder {
                             img = rotated
                         }
 
-                        let scale = cropFill
-                            ? max(cell.width / img.size.width, cell.height / img.size.height)
-                            : min(cell.width / img.size.width, cell.height / img.size.height)
-                        let dw = img.size.width * scale
-                        let dh = img.size.height * scale
-                        let drawRect = CGRect(
-                            x: cell.minX + (cell.width - dw) / 2,
-                            y: cell.minY + (cell.height - dh) / 2,
-                            width: dw,
-                            height: dh
-                        )
+                        let drawRect: CGRect
+                        if stretchFull {
+                            drawRect = cell
+                        } else {
+                            let scale = borderlessFill
+                                ? max(cell.width / img.size.width, cell.height / img.size.height)
+                                : min(cell.width / img.size.width, cell.height / img.size.height)
+                            let dw = img.size.width * scale
+                            let dh = img.size.height * scale
+                            drawRect = CGRect(
+                                x: cell.minX + (cell.width - dw) / 2,
+                                y: cell.minY + (cell.height - dh) / 2,
+                                width: dw,
+                                height: dh
+                            )
+                        }
                         ctx.saveGState()
                         ctx.clip(to: cell)
                         img.draw(in: drawRect)
