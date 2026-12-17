@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -156,7 +156,7 @@ jobs:
           ls -lh PrinterOne.apk
 
       - name: Upload PrinterOne.apk Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PrinterOne-Android-APK
           path: PrinterOne.apk
@@ -166,7 +166,7 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Sync version from Git tag into iOS Info.plist
         run: |
@@ -188,8 +188,13 @@ jobs:
             /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VER_CODE}" ios-app/ShareExtension/Info.plist
           fi
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen (Prebuilt Universal Binary)
+        run: |
+          set -euo pipefail
+          curl -sSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+          echo "/tmp/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+          /tmp/xcodegen-dist/xcodegen/bin/xcodegen --version
 
       - name: Generate Xcode project
         working-directory: ios-app
@@ -218,7 +223,7 @@ jobs:
           ls -lh PrinterOne-iOS.ipa
 
       - name: Upload PrinterOne-iOS.ipa Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PrinterOne-iOS-IPA
           path: ios-app/PrinterOne-iOS.ipa
@@ -230,16 +235,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download Android APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: PrinterOne-Android-APK
           path: release-assets
 
       - name: Download iOS IPA
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: PrinterOne-iOS-IPA
           path: release-assets
@@ -260,12 +265,22 @@ jobs:
           fi
 
       - name: Publish Release with APK, IPA & Windows EXE
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.name }}
-          name: PrinterOne ${{ steps.tag.outputs.name }}
-          generate_release_notes: true
-          files: |
-            release-assets/PrinterOne.apk
-            release-assets/PrinterOne-iOS.ipa
-            release-assets/Printer.exe
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.name }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              release-assets/PrinterOne.apk \
+              release-assets/PrinterOne-iOS.ipa \
+              release-assets/Printer.exe \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              release-assets/PrinterOne.apk \
+              release-assets/PrinterOne-iOS.ipa \
+              release-assets/Printer.exe \
+              --title "PrinterOne ${TAG}" \
+              --generate-notes
+          fi
